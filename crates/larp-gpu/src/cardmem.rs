@@ -558,15 +558,25 @@ fn placement_room() -> u64 {
 }
 
 /// Whether the host copies of the title's alias pool share memory as the
-/// title's resources share pages (`crate::poolheap`): enabled by default on
-/// all cards to save 1.2-1.6 GiB of VRAM via tiled/placed page aliasing.
-/// `LARP_ALIAS_SHARE=0` disables sharing for A/B testing (`1` forces it).
+/// title's resources share pages (`crate::poolheap`): on a card whose
+/// budget is under [`SHARE_UNDER`]. Sharing saves memory at the cost of
+/// tile-mapping overhead and cross-format aliasing artifacts, so a card with
+/// room keeps a host copy of its own for each resource.
+/// `LARP_ALIAS_SHARE=1` or `0` says it for the run, whatever the card.
 pub(crate) fn share_pool() -> bool {
-    static ASKED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        !std::env::var("LARP_ALIAS_SHARE")
-            .is_ok_and(|v| matches!(v.trim(), "0" | "off" | "false"))
-    });
-    *ASKED
+    static ASKED: std::sync::LazyLock<Option<bool>> =
+        std::sync::LazyLock::new(|| match std::env::var("LARP_ALIAS_SHARE").as_deref().map(str::trim) {
+            Ok("1" | "on" | "true") => Some(true),
+            Ok("0" | "off" | "false") => Some(false),
+            _ => None,
+        });
+    // By the first figures there are, and then for the run: the budget
+    // moves while the title runs, and a pool laid out is not taken apart.
+    static BY_BUDGET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    ASKED.unwrap_or_else(|| match BY_BUDGET.get() {
+        Some(&share) => share,
+        None => figures().is_some_and(|f| *BY_BUDGET.get_or_init(|| f.budget < SHARE_UNDER)),
+    })
 }
 
 /// Whether the card's budget is under [`SHARE_UNDER`] (e.g. 8 GB GPUs),
