@@ -3009,6 +3009,33 @@ impl Module {
                             *changed = true;
                             return None;
                         }
+                        // Ubfe(w, off, or(const, shl(x, s))) -> constant when s >= w + off
+                        // (or or(const, and(x, m)) when m has no bits in [off, off + w)).
+                        if w + off <= 32
+                            && let V::Inst(ci) = c
+                            && let Op::Bin(Bin::Or, oa, ob) = self.insts[ci as usize].op
+                        {
+                            let field_mask = ((1u32 << w) - 1) << off;
+                            for (k_side, v_side) in [(oa, ob), (ob, oa)] {
+                                if let Some(kv) = self.int_value(k_side)
+                                    && let V::Inst(vi) = v_side
+                                {
+                                    let zero_in_field = match self.insts[vi as usize].op {
+                                        Op::Bin(Bin::Shl, _, sk) => self
+                                            .int_value(sk)
+                                            .is_some_and(|s| s >= i64::from(w + off) && s < 32),
+                                        Op::Bin(Bin::And, _, am) => self
+                                            .int_value(am)
+                                            .is_some_and(|m| ((m as u32) & field_mask) == 0),
+                                        _ => false,
+                                    };
+                                    if zero_in_field {
+                                        let res = ((kv as u32) >> off) & ((1u32 << w) - 1);
+                                        return Some(self.i32(res));
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if name == "dx.op.binary.f32"
@@ -3566,38 +3593,71 @@ impl Module {
             )
     }
 
-    // A block inherits its predecessors' last memory definition only when
-    // they all agree. An unvisited back edge starts a new region at the
-    // header. A write anywhere on a branch (including a barrier or atomic)
-    // therefore cuts reuse through the join. Block and instruction IDs use
-    // disjoint ranges.
+    // A block inherits its predecessors' last memory definition when they all
+    // agree. Fixpoint iteration preserves regions across write-free loops while
+    // any write on a branch or inside a loop cuts reuse through its header/join.
+    // Block and instruction IDs use disjoint ranges.
     fn memory_regions(&self, tree: &Tree, effects: &[Effect]) -> Vec<usize> {
         let n = self.blocks.len();
-        let mut entry: Vec<_> = (0..n).collect();
-        let mut exit = vec![None; n];
-        for &b in &tree.order {
-            if let Some((&p, rest)) = tree.preds[b].split_first()
-                && let Some(region) = exit[p]
-                && rest.iter().all(|&p| exit[p] == Some(region))
-            {
-                entry[b] = region;
-            }
-            exit[b] = Some(
+        let block_write: Vec<Option<usize>> = (0..n)
+            .map(|b| {
                 self.blocks[b]
                     .body
                     .iter()
                     .rev()
                     .find(|&&i| self.class(effects, i) == Effect::Writes)
-                    .map_or(entry[b], |&i| n + i as usize),
-            );
+                    .map(|&i| n + i as usize)
+            })
+            .collect();
+        let mut entry: Vec<Option<usize>> = vec![None; n];
+        let mut exit: Vec<Option<usize>> = vec![None; n];
+        if n > 0 {
+            entry[0] = Some(0);
+            exit[0] = Some(block_write[0].unwrap_or(0));
         }
-        entry
+        loop {
+            let mut changed = false;
+            for &b in tree.order.iter().skip(1) {
+                let mut agreed: Option<usize> = None;
+                let mut conflict = false;
+                for &p in &tree.preds[b] {
+                    let Some(r) = exit[p] else { continue };
+                    match agreed {
+                        None => agreed = Some(r),
+                        Some(prev) if prev == r => {}
+                        Some(_) => {
+                            conflict = true;
+                            break;
+                        }
+                    }
+                }
+                let Some(r) = agreed else { continue };
+                let new_entry = if conflict { b } else { r };
+                let new_exit = block_write[b].unwrap_or(new_entry);
+                if entry[b] != Some(new_entry) || exit[b] != Some(new_exit) {
+                    entry[b] = Some(new_entry);
+                    exit[b] = Some(new_exit);
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        (0..n).map(|b| entry[b].unwrap_or(b)).collect()
     }
 
-    fn raw_srv_key(&self, i: u32, region: usize) -> Option<Key> {
+    /// Key for a read-only `rawBufferLoad` ignoring its component mask, plus
+    /// the 4-bit mask itself so dominated subset loads reuse a wider load.
+    fn raw_srv_base_key(&self, i: u32, region: usize) -> Option<(Key, u8)> {
         let (f, args, _) = self.raw_srv_load(i)?;
-        // Handle, offset, mask and alignment must all match the dominating load.
-        Some(Key::BufferRead(region, f, args.to_vec()))
+        if args.len() == 6
+            && let Some((_, m)) = self.int_k(args[4])
+        {
+            let base = vec![args[0], args[1], args[2], args[3], args[5]];
+            return Some((Key::BufferRead(region, f, base), m as u8));
+        }
+        Some((Key::BufferRead(region, f, args.to_vec()), 0))
     }
 
     fn op_of(&self, v: V) -> Option<&Op> {
@@ -4364,8 +4424,8 @@ impl Module {
         // (those of the blocks above it in the tree, and its own so far).
         let mut known = InstSet::default();
         let mut known_undo: Vec<(u64, u32)> = Vec::new();
-        let mut known_dom_loads: FxHashMap<Key, V> = FxHashMap::default();
-        let mut dom_loads_undo: Vec<Key> = Vec::new();
+        let mut known_dom_loads: FxHashMap<Key, (u8, u32)> = FxHashMap::default();
+        let mut dom_loads_undo: Vec<(Key, Option<(u8, u32)>)> = Vec::new();
         // The reads of the block being walked since its last store.
         let mut read = InstSet::default();
         let mut facts = Facts::new(self.insts.len());
@@ -4383,8 +4443,15 @@ impl Module {
                     for (hash, idx) in known_undo.drain(known_mark..) {
                         known.remove(hash, idx);
                     }
-                    for k in dom_loads_undo.drain(dom_mark..) {
-                        known_dom_loads.remove(&k);
+                    for (k, prev) in dom_loads_undo.drain(dom_mark..).rev() {
+                        match prev {
+                            Some(old) => {
+                                known_dom_loads.insert(k, old);
+                            }
+                            None => {
+                                known_dom_loads.remove(&k);
+                            }
+                        }
                     }
                     for idx in facts.bits_undo.drain(bits_mark..) {
                         facts.bits[idx as usize] = 0;
@@ -4541,15 +4608,34 @@ impl Module {
                     }
                 } else if regions.is_some()
                     && class == Effect::Reads
-                    && let Some(key) = self.raw_srv_key(i, region)
+                    && let Some((key, cur_mask)) = self.raw_srv_base_key(i, region)
                 {
-                    if let Some(&first) = known_dom_loads.get(&key) {
-                        repl[i as usize] = Some(first);
-                        changed = true;
-                        continue;
+                    if let Some(&(dom_mask, first_id)) = known_dom_loads.get(&key) {
+                        if (dom_mask & cur_mask) == cur_mask {
+                            repl[i as usize] = Some(V::Inst(first_id));
+                            changed = true;
+                            continue;
+                        }
+                        // Widen a dominating 3-component raw SRV load (mask=7) to 4-component (mask=15)
+                        // when a dominated load reads the same aligned offset with mask=15.
+                        if dom_mask == 7 && cur_mask == 15 {
+                            let mask15 = match &self.insts[i as usize].op {
+                                Op::Call(_, args) => args[4],
+                                _ => unreachable!(),
+                            };
+                            if let Op::Call(_, dargs) = &mut self.insts[first_id as usize].op {
+                                dargs[4] = mask15;
+                            }
+                            dom_loads_undo.push((key.clone(), Some((dom_mask, first_id))));
+                            known_dom_loads.insert(key, (15, first_id));
+                            repl[i as usize] = Some(V::Inst(first_id));
+                            changed = true;
+                            continue;
+                        }
+                    } else {
+                        known_dom_loads.insert(key.clone(), (cur_mask, i));
+                        dom_loads_undo.push((key, None));
                     }
-                    known_dom_loads.insert(key.clone(), V::Inst(i));
-                    dom_loads_undo.push(key);
                 }
                 // Reads of memory, and wave operations (the same lanes run
                 // the whole block): the block's own earlier one.
@@ -7265,6 +7351,7 @@ impl Module {
                 continue;
             }
 
+            let mut rlf_map: Vec<(u32, V)> = Vec::new();
             let conjuncts_ok = conjs.iter().all(|&c| {
                 let V::Inst(cid) = c else { return false };
                 let Op::Cmp(pred::EQ, lhs, rhs) = self.insts[cid as usize].op else {
@@ -7272,8 +7359,27 @@ impl Module {
                 };
                 let inv_lhs = !matches!(lhs, V::Inst(i) if in_hdr[i as usize]);
                 let inv_rhs = !matches!(rhs, V::Inst(i) if in_hdr[i as usize]);
-                (inv_rhs && self.strip_rlf_eq(&in_hdr, lhs, rhs, 0))
-                    || (inv_lhs && self.strip_rlf_eq(&in_hdr, rhs, lhs, 0))
+                if inv_rhs && self.strip_rlf_eq(&in_hdr, lhs, rhs, 0) {
+                    if let V::Inst(rid) = lhs
+                        && in_hdr[rid as usize]
+                        && self.wave_rlf_arg(lhs) == Some(rhs)
+                        && !rlf_map.iter().any(|&(r, _)| r == rid)
+                    {
+                        rlf_map.push((rid, rhs));
+                    }
+                    true
+                } else if inv_lhs && self.strip_rlf_eq(&in_hdr, rhs, lhs, 0) {
+                    if let V::Inst(rid) = rhs
+                        && in_hdr[rid as usize]
+                        && self.wave_rlf_arg(rhs) == Some(lhs)
+                        && !rlf_map.iter().any(|&(r, _)| r == rid)
+                    {
+                        rlf_map.push((rid, lhs));
+                    }
+                    true
+                } else {
+                    false
+                }
             });
             if !conjuncts_ok {
                 continue;
@@ -7334,6 +7440,11 @@ impl Module {
                 if !in_hdr[id as usize] || hoist_mark[id as usize] {
                     continue;
                 }
+                // Matched `waveReadLaneFirst(inv_v)` in the payload is substituted
+                // directly with `inv_v` (marking dependent heap handles non-uniform).
+                if rlf_map.iter().any(|&(rid, _)| rid == id) {
+                    continue;
+                }
                 if matches!(self.insts[id as usize].op, Op::Phi(..))
                     || is_upd[id as usize]
                     || matches!(self.class(&effects, id), Effect::Lanes | Effect::Writes)
@@ -7354,6 +7465,55 @@ impl Module {
                 .copied()
                 .filter(|&id| hoist_mark[id as usize])
                 .collect();
+
+            // Propagate per-lane taint from substituted `waveReadLaneFirst` values so
+            // any dependent `createHandleFromHeap` gets `nonUniformIndex = true`.
+            let mut lane_dep = vec![false; self.insts.len()];
+            for &(rid, _) in &rlf_map {
+                lane_dep[rid as usize] = true;
+            }
+            let mut nu_handles: Vec<u32> = Vec::new();
+            for &id in &hoisted {
+                let mut dep = false;
+                for_each_operand(&self.insts[id as usize].op, |v| {
+                    if let V::Inst(u) = v
+                        && lane_dep[u as usize]
+                    {
+                        dep = true;
+                    }
+                });
+                if dep {
+                    lane_dep[id as usize] = true;
+                    if let Op::Call(f, args) = &self.insts[id as usize].op {
+                        match self.funcs[*f as usize].name.as_str() {
+                            "dx.op.createHandleFromHeap" if args.len() > 3 => {
+                                nu_handles.push(id);
+                            }
+                            "dx.op.createHandleFromBinding" => {
+                                payload_ok = false;
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            if !payload_ok {
+                continue;
+            }
+
+            if !nu_handles.is_empty() {
+                let true_i1 = self.bool(true);
+                for id in nu_handles {
+                    if let Op::Call(_, args) = &mut self.insts[id as usize].op {
+                        args[3] = true_i1;
+                    }
+                }
+            }
+            for &(rid, inv_v) in &rlf_map {
+                repl[rid as usize] = Some(inv_v);
+            }
+
             self.blocks[pre].body.extend(hoisted);
             for &(_, upd_id) in &acc_phis {
                 let Op::Select(_, val_m, _) = self.insts[upd_id as usize].op else {
@@ -8041,15 +8201,26 @@ impl Module {
             }
         };
 
+        let is_shift_read = |id: u32| -> bool {
+            self.raw_srv_load(id)
+                .and_then(|(_, args, _)| args.get(1).copied())
+                .and_then(|h| self.host_table_slot(h))
+                == Some(SLOT_SHIFTS)
+        };
+
         let mut needed = vec![false; self.insts.len()];
+        let mut shift_extract = vec![false; self.insts.len()];
         let mut work = Vec::new();
         for blk in &self.blocks {
             for &id in &blk.body {
-                if let Op::Call(f, args) = &self.insts[id as usize].op
-                    && self.funcs[*f as usize].name == "dx.op.createHandleFromHeap"
-                    && args.get(3).is_some_and(|&nu| self.int_k(nu) == Some((1, 0)))
-                    && !needed[id as usize]
-                {
+                let seed = (match &self.insts[id as usize].op {
+                    Op::Call(f, args) => {
+                        self.funcs[*f as usize].name == "dx.op.createHandleFromHeap"
+                            && args.get(3).is_some_and(|&nu| self.int_k(nu) == Some((1, 0)))
+                    }
+                    _ => false,
+                }) || is_shift_read(id);
+                if seed && !needed[id as usize] {
                     needed[id as usize] = true;
                     work.push(id);
                 }
@@ -8071,14 +8242,51 @@ impl Module {
         }
         for blk in &self.blocks {
             for &id in &blk.body {
-                if let Op::Call(f, args) = &self.insts[id as usize].op
-                    && self.funcs[*f as usize].name == "dx.op.annotateHandle"
-                    && let Some(&V::Inst(h)) = args.get(1)
-                    && needed[h as usize]
-                {
-                    needed[id as usize] = true;
+                match &self.insts[id as usize].op {
+                    Op::Call(f, args)
+                        if self.funcs[*f as usize].name == "dx.op.annotateHandle"
+                            && matches!(args.get(1), Some(&V::Inst(h)) if needed[h as usize]) =>
+                    {
+                        needed[id as usize] = true;
+                    }
+                    Op::Extract(V::Inst(src), 0) if is_shift_read(*src) => {
+                        needed[id as usize] = true;
+                        shift_extract[id as usize] = true;
+                    }
+                    _ => {}
                 }
             }
+        }
+        for blk in &self.blocks {
+            for &id in &blk.body {
+                if self.class(&effects, id) == Effect::Pure
+                    && let Op::Select(c, t, f) = self.insts[id as usize].op
+                    && (matches!(t, V::Inst(u) if shift_extract[u as usize])
+                        || matches!(f, V::Inst(u) if shift_extract[u as usize]))
+                {
+                    needed[id as usize] = true;
+                    for op in [c, t, f] {
+                        if let V::Inst(u) = op
+                            && !needed[u as usize]
+                            && is_pure_handle_op(u)
+                        {
+                            needed[u as usize] = true;
+                            work.push(u);
+                        }
+                    }
+                }
+            }
+        }
+        while let Some(id) = work.pop() {
+            for_each_operand(&self.insts[id as usize].op, |v| {
+                if let V::Inst(u) = v
+                    && !needed[u as usize]
+                    && is_pure_handle_op(u)
+                {
+                    needed[u as usize] = true;
+                    work.push(u);
+                }
+            });
         }
 
         let mut any_changed = false;
