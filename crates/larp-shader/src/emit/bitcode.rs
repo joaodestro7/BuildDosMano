@@ -579,18 +579,6 @@ impl Module {
                 let inst = &self.insts[i as usize];
                 match &inst.op {
                     Op::Store(..) => has_stores = true,
-                    Op::Bin(Bin::SDiv, _, _)
-                        if matches!(self.types[inst.ty.0 as usize], TypeDef::Float) =>
-                    {
-                        strict[i as usize] = true;
-                    }
-                    Op::Bin(Bin::Add | Bin::Sub | Bin::Mul, a, b)
-                        if matches!(self.types[inst.ty.0 as usize], TypeDef::Float)
-                            && (self.may_be_non_finite(*a, 2)
-                                || self.may_be_non_finite(*b, 2)) =>
-                    {
-                        strict[i as usize] = true;
-                    }
                     Op::Cmp(p, a, b) if matches!(*p, pred::ORD | pred::UNO) => {
                         mark(*a, &mut strict, &mut work);
                         mark(*b, &mut strict, &mut work);
@@ -1408,12 +1396,15 @@ impl Module {
                 };
                 match &inst.op {
                     Op::Bin(op, a, b) => {
-                        // Emit LLVM 3.7 `fast` (`0x1f`) on non-position/non-depth f32
-                        // arithmetic so NVIDIA's DXIL->SASS backend can emit 1-inst
-                        // `MUFU.RCP` for `1.0 / x` and fuse `FFMA`, while keeping the
-                        // entire `SV_Position` / `SV_Depth*` / clip / cull backward cone,
-                        // `isSpecialFloat` / `ord` / `uno` inputs, and `fsub -0.0, x`
-                        // sign-bit negations strictly IEEE-exact.
+                        // Emit LLVM 3.7 fast-math flags on non-position/non-depth f32
+                        // arithmetic so NVIDIA's DXIL->SASS backend emits 1-inst `MUFU.RCP`
+                        // for `1.0 / x` and fuses `FFMA`:
+                        // - `fdiv` (`v_rcp_f32`): `arcp | nsz` (`0x18`, NO `nnan`/`ninf`) so
+                        //   NVIDIA lowers `1.0 / x` to `MUFU.RCP` while keeping `1.0 / 0.0 = +Inf`.
+                        // - Ops consuming potentially non-finite operands (`fdiv`, `log2`, `exp2`,
+                        //   `rsqrt`): `nsz` (`0x08`, NO `nnan`/`ninf`) so `log2(0)*0.25 -> exp2(-Inf)`
+                        //   stays exact while permitting `FFMA` fusion.
+                        // - Normal finite arithmetic: full `fast` (`0x1f`).
                         let is_fneg = *op == Bin::Sub && self.f32_value(*a) == Some(0.0);
                         if self.fast_fp
                             && !strict_fp[i as usize]
@@ -1421,7 +1412,14 @@ impl Module {
                             && matches!(self.types[inst.ty.0 as usize], TypeDef::Float)
                             && matches!(op, Bin::Add | Bin::Sub | Bin::Mul | Bin::SDiv)
                         {
-                            w.record(2, &[rel(*a), rel(*b), *op as u64, 0x1f]);
+                            let flags = if *op == Bin::SDiv {
+                                0x18u64
+                            } else if self.may_be_non_finite(*a, 2) || self.may_be_non_finite(*b, 2) {
+                                0x08u64
+                            } else {
+                                0x1fu64
+                            };
+                            w.record(2, &[rel(*a), rel(*b), *op as u64, flags]);
                         } else {
                             w.record(2, &[rel(*a), rel(*b), *op as u64]);
                         }

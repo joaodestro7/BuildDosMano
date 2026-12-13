@@ -82,9 +82,11 @@ Texture2D<float4> heap_tex2d(uint i) { Texture2D<float4> r = ResourceDescriptorH
 Texture2D<float4> heap_tex2d_nu(uint i) { Texture2D<float4> r = ResourceDescriptorHeap[NonUniformResourceIndex(i)]; return r; }
 
 static uint3 gl_WorkGroupID;
+static uint gl_LocalInvocationIndex;
 struct SPIRV_Cross_Input
 {
     uint3 gl_WorkGroupID : SV_GroupID;
+    uint gl_LocalInvocationIndex : SV_GroupIndex;
 };
 
 // The host top level of the structure view this program traces (caf96a3229145fa6.compute.views):
@@ -93,7 +95,7 @@ RaytracingAccelerationStructure scene : register(t248, space1);
 
 // Group-shared memory: words 1024 to 1026 are the translation's exchange between the console wave's
 // two halves; the walk's stack, which used the words below them, is gone.
-groupshared uint _61[1027];
+groupshared uint _61[2];
 
 uint2 spvTextureSize(Texture2D<float4> Tex, uint Level, out uint Param)
 {
@@ -319,11 +321,7 @@ bool candidate_decision(uint contribution, uint geometry, uint primitive, float 
 void comp_main()
 {
     uint4 _74 = asuint(_52_m0[2u]);
-    _61[1026u] = 0u;
-    GroupMemoryBarrierWithGroupSync();
-    uint _88;
-    InterlockedAdd(_61[1026u], (WaveGetLaneIndex() == 0u) ? 32u : 0u, _88);
-    uint _89 = WaveReadLaneFirst(_88);
+    uint _89 = gl_LocalInvocationIndex & ~31u;
     uint4 _97 = asuint(_52_m0[1u]);
     uint _98 = _97.y;
     uint _99 = _97.z;
@@ -336,7 +334,7 @@ void comp_main()
     uint _139 = _89 + WaveGetLaneIndex();
     uint _140 = _139 & 63u;
     uint _142 = _136.y;
-    uint _145 = 1024u + ((_139 >> 6u) << 1u);
+    uint _145 = 0u;
     uint _347;
     uint _348;
     uint _349;
@@ -4935,5 +4933,6 @@ void comp_main()
 void main(SPIRV_Cross_Input stage_input)
 {
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
+    gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();
 }

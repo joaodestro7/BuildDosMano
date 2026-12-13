@@ -372,6 +372,9 @@ pub fn render_size(width: i32, height: i32) -> (i32, i32) {
         }
     }
     let render = scaled_size(width, height, scale, upscaler_of(selected));
+    if render.0 > 0 && render.1 > 0 {
+        LAST_RENDER_SIZE.store(((render.0 as u64) << 32) | (render.1 as u64), Relaxed);
+    }
     // The size hook can be installed even if the mode hook failed.
     if width > 0 && render.0 > 0 && NOT_USED.get().is_none()
         && let Some(scale) = dlss_mip_scale(selected, Some(render.0 as f32 / width as f32))
@@ -379,6 +382,16 @@ pub fn render_size(width: i32, height: i32) -> (i32, i32) {
         crate::mip_bias::set_scale(Some(scale));
     }
     render
+}
+
+static LAST_RENDER_SIZE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Last active render resolution `(width, height)` configured by [`render_size`], if known.
+pub(crate) fn last_render_size() -> Option<(u32, u32)> {
+    let packed = LAST_RENDER_SIZE.load(Relaxed);
+    let w = (packed >> 32) as u32;
+    let h = packed as u32;
+    (w > 0 && h > 0).then_some((w, h))
 }
 
 fn scaled_size(width: i32, height: i32, scale: f32, backend: u32) -> (i32, i32) {

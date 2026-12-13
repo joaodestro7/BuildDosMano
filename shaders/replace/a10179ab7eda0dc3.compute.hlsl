@@ -356,11 +356,10 @@ void views_init()
 // which every thread passes after its reads: no barrier after the reads. Every meeting is called by every
 // thread of the group, in the same order.
 groupshared uint g_lds[2];
-static const uint MAX_WAVES = 16u;                                // 64 threads, waves of 4 lanes or more
+static const uint MAX_WAVES = 2u;                                 // 64 threads, [WaveSize(32)] = 2 waves
 groupshared uint g_meet[2][MAX_WAVES][8];
-groupshared uint g_count;
 static uint wave_id;          // the host wave's index in the group
-static uint wave_n;           // host waves in the group
+static const uint wave_n = 2u; // host waves in the group
 static uint meet_set;         // the set of g_meet the next meeting uses
 
 void meet_put(uint k, uint v) { if (WaveIsFirstLane()) g_meet[meet_set][wave_id][k] = v; }
@@ -2596,17 +2595,12 @@ void run_copy(bool inc, uint lx, uint ly)
     }
 }
 
+[WaveSize(32)]
 [numthreads(64, 1, 1)]
 void main(uint3 gid : SV_GroupID, uint idx : SV_GroupIndex)
 {
     uint lx = idx & 7u, ly = (idx >> 3u) & 7u;                    // console thread (v0, v1)
-    if (idx == 0u) g_count = 0u;
-    GroupMemoryBarrierWithGroupSync();
-    // Each host wave's own dword of the meetings: its number in the order the waves take one.
-    uint first = 0u;
-    if (WaveIsFirstLane()) InterlockedAdd(g_count, 1u, first);
-    wave_id = WaveReadLaneFirst(first);
-    wave_n = (64u + WaveGetLaneCount() - 1u) / WaveGetLaneCount();
+    wave_id = idx >> 5u;
     meet_set = 0u;
     views_init();
 

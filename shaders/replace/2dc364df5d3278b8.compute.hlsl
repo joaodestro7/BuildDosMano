@@ -380,25 +380,29 @@ void main(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                 }
 
                 uint pWord0 = pRaw.x;
-                float2 pUV  = (float2(pWord0 & 8191u, (pWord0 >> 13u) & 8191u) + 0.5f) * cam68.zw;
-                float2 pNdc = float2(mad(pUV.x, 2.0f, -1.0f), mad(pUV.y, -2.0f, 1.0f));
-                float3 pPos = reconstruct_ray(pNdc, cam8, cam24, cam40) * pZ;
                 float3 pN   = decode_norm8x3(pRaw.z);
-
-                float2 dGrid = mad(gridSizeF, pUV, -gridPos);
-                float wSpatial = exp2(-2.88539004f * dot(dGrid, dGrid));
-                float ndot     = max(0.0f, dot(pN, N));
-                float pPlaneD  = abs(dot(pPos, N) + negPlaneD) * invLinearZ;
-                float wPlane   = exp2(-500000.0f * (pPlaneD * pPlaneD));
-                float absDz    = abs(pZ - linearZ);
-                float wDepth   = saturate(mad(-1.33333337f, absDz * invSafeZ, 1.0f));
-                float w        = ((ndot * ndot) * wSpatial) * wPlane * wDepth;
+                float ndot  = max(0.0f, dot(pN, N));
+                float absDz = abs(pZ - linearZ);
 
                 float fbScore = max(0.5f, ndot) / (absDz + 1.0f);
                 if (fbScore > bestFallbackScore)
                 {
                     bestFallbackScore = fbScore;
                     bestFallbackIdx   = (int)probeIdx;
+                }
+
+                float wDepth = saturate(mad(-1.33333337f, absDz * invSafeZ, 1.0f));
+                float w = 0.0f;
+                if ((ndot > 0.0f) & (wDepth > 0.0f))
+                {
+                    float2 pUV  = (float2(pWord0 & 8191u, (pWord0 >> 13u) & 8191u) + 0.5f) * cam68.zw;
+                    float2 pNdc = float2(mad(pUV.x, 2.0f, -1.0f), mad(pUV.y, -2.0f, 1.0f));
+                    float3 pPos = reconstruct_ray(pNdc, cam8, cam24, cam40) * pZ;
+                    float2 dGrid = mad(gridSizeF, pUV, -gridPos);
+                    float wSpatial = exp2(-2.88539004f * dot(dGrid, dGrid));
+                    float pPlaneD  = abs(dot(pPos, N) + negPlaneD) * invLinearZ;
+                    float wPlane   = exp2(-500000.0f * (pPlaneD * pPlaneD));
+                    w = ((ndot * ndot) * wSpatial) * wPlane * wDepth;
                 }
 
                 if (w > 0.0f)

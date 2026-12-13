@@ -305,7 +305,7 @@ void comp_main()
                 bool _519 = (_516 >> 31u) != 0u;
                 uint _524 = min((_519 ? 606783u : _516), 999999u);
                 uint _529 = min(((_519 ? (_516 << 4u) : 0u) + 272u), 2147483584u) >> 2u;
-                float4 _542 = asfloat(uint4(heap_ByteAddressBuffer(_524).Load<uint>(_529 * 4 + 0), heap_ByteAddressBuffer(_524).Load<uint>((_529 + 1u) * 4 + 0), heap_ByteAddressBuffer(_524).Load<uint>((_529 + 2u) * 4 + 0), heap_ByteAddressBuffer(_524).Load<uint>((_529 + 3u) * 4 + 0)));
+                float4 _542 = asfloat(heap_ByteAddressBuffer(_524).Load4(_529 * 4u));
                 float _543 = _542.x;
                 float _547 = _542.y - _543;
                 float _550 = mad(_547, clamp(mad(_505, _542.z, _542.w), 0.0f, 1.0f), _543);

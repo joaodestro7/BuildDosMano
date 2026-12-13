@@ -279,11 +279,20 @@ fn make_ready() -> Option<Ready> {
     if !off() {
         tracing::info!(mb = size >> 20, "host ray tracing: on, the triangles' positions are copied into a pool");
     }
-    let dwords = COUNTS_DWORDS;
-    let (counts, data) = host.shared_buffer(crate::hostmem::Pool::RayTracing, u64::from(dwords) * 4)?;
+    let bytes = u64::from(COUNTS_DWORDS) * 4;
+    // Only diagnostics builds read the counts on the CPU; elsewhere they are
+    // a root UAV the shaders' InterlockedAdds hit, kept in the card's memory
+    // (committed, so zeroed) instead of over the bus (vodka#1248).
+    #[cfg(feature = "diagnostics")]
+    let (counts, data) = {
+        let (counts, data) = host.shared_buffer(crate::hostmem::Pool::RayTracing, bytes)?;
+        // SAFETY: the mapping of a buffer of that many bytes.
+        unsafe { std::ptr::write_bytes(data, 0, bytes as usize) };
+        (counts, data)
+    };
+    #[cfg(not(feature = "diagnostics"))]
+    let counts = host.uav_buffer(crate::hostmem::Pool::RayTracing, bytes)?;
     crate::host::name(&counts, || "host ray tracing counts".into());
-    // SAFETY: the mapping of a buffer of that many bytes.
-    unsafe { std::ptr::write_bytes(data, 0, dwords as usize * 4) };
     let empty = make_empty(host, &device)?;
     // SAFETY: live buffers owned by `Ready` for the process lifetime.
     let empty_gpu = unsafe { empty.GetGPUVirtualAddress() };
@@ -2527,6 +2536,14 @@ pub(crate) fn rehydrated(list: usize, count: u32, descs: *const u8, cpu: *const 
         let _ = i;
         if let Some(mut job) = job(dest, d + 8) {
             job.flags &= !0x20;
+            // Static streamed world BLASes arrive pre-compacted on console so
+            // the title never calls CopyRaytracingAccelerationStructure(COMPACT)
+            // on them. Request ALLOW_COMPACTION so we can defer-compact them
+            // into tighter leases once their build lands (~40-50% smaller BVH
+            // working set in L2 cache).
+            if compact_rehydrated_enabled() && !job.top && job.flags & 0x1 == 0 {
+                job.flags |= ALLOW_COMPACTION;
+            }
             size_job(ready, &mut job);
             #[cfg(feature = "diagnostics")]
             leaf_flags(&job, d, cpu as u64, i);
@@ -3508,6 +3525,9 @@ mod indexed_table_tests {
 fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool) -> bool {
     let _zone = larp_tracy::zone!("ray tracing: host structure builds recorded");
     let Ok(l4) = l.list.cast::<ID3D12GraphicsCommandList4>() else { return false };
+    if compact_rehydrated_enabled() && jobs.iter().any(|j| j.top) {
+        compact_rehydrated_batch(l, &l4);
+    }
     place_transforms(l, &mut jobs);
     if jobs.is_empty() {
         return false;
@@ -3869,6 +3889,13 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                 (slot, None, false)
             };
             let stored_compactable = compactable_after_build(flags, updating, prev_compactable);
+            let queue_compact = compact_rehydrated_enabled()
+                && rehydrate
+                && !job.top
+                && !updating
+                && (flags & 0x1 == 0)
+                && stored_compactable
+                && lease.is_some();
             put(
                 m,
                 job.dest,
@@ -3890,6 +3917,9 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                     updated,
                 },
             );
+            if queue_compact {
+                enqueue_rehydrated_compaction(job.dest);
+            }
             descs.push((
                 D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC {
                     DestAccelerationStructureData: gpu,
@@ -4242,7 +4272,7 @@ fn give_sizes(
     if let Some(post) = post {
         l.keep(&post.resource);
     }
-    let mut copied = false;
+    let mut copied_resources: Vec<ID3D12Resource> = Vec::new();
     for (_, k, slot) in descs {
         let job = &jobs[*k];
         if job.posts.is_empty() {
@@ -4282,14 +4312,163 @@ fn give_sizes(
             // SAFETY: an open list; both buffers live while the list holds them (the copy is
             // kept by its refresh).
             unsafe { l.list.CopyBufferRegion(&copy.buffer, copy.offset(dest), &post.resource, 8 * u64::from(*slot), 8) };
+            collect_build_resource(&mut copied_resources, &copy.buffer);
             C[C_POST_GIVEN].fetch_add(1, Ordering::Relaxed);
-            copied = true;
         }
     }
-    if copied {
-        // Preserve the ordering after GPU copies into title memory.
+    if !copied_resources.is_empty() {
+        // Preserve the ordering after GPU copies into title memory (scoped to copied buffers).
         // SAFETY: an open list.
-        unsafe { l.list.ResourceBarrier(&[uav_barrier()]) };
+        unsafe { l.list.ResourceBarrier(&scoped_uav_barriers(copied_resources.iter())) };
+    }
+}
+
+/// Deferred compaction queue for static rehydrated BLASes (enabled unless
+/// `LARP_RT_COMPACT_REHYDRATED=0`).
+static REHYDRATED_COMPACT: Mutex<std::collections::VecDeque<u64>> = Mutex::new(std::collections::VecDeque::new());
+
+fn compact_rehydrated_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| !matches!(std::env::var("LARP_RT_COMPACT_REHYDRATED").as_deref(), Ok("0" | "false" | "off")))
+}
+
+fn enqueue_rehydrated_compaction(dest: u64) {
+    let mut q = REHYDRATED_COMPACT.lock().unwrap_or_else(|e| e.into_inner());
+    if q.len() < 4096 {
+        q.push_back(dest);
+    }
+}
+
+/// Compacts up to 16 ready static rehydrated BLASes whose GPU build has already
+/// written a smaller `compacted_size()`, moving each into a tighter [`Lease`]
+/// and updating [`MAP`] (which bumps `BOTTOMS` so the next TLAS uses it).
+fn compact_rehydrated_batch(l: &HostList, l4: &ID3D12GraphicsCommandList4) {
+    const MAX_PER_CALL: usize = 16;
+    let candidates: Vec<u64> = {
+        let mut q = REHYDRATED_COMPACT.lock().unwrap_or_else(|e| e.into_inner());
+        if q.is_empty() {
+            return;
+        }
+        let inspect = q.len().min(64);
+        let mut out = Vec::with_capacity(inspect);
+        for _ in 0..inspect {
+            if let Some(d) = q.pop_front() {
+                out.push(d);
+            }
+        }
+        out
+    };
+
+    let mut ready_jobs: Vec<(u64, u64, u64)> = Vec::new(); // (dest, expected_from_gpu, compact_bytes)
+    let mut requeue: Vec<u64> = Vec::new();
+    {
+        let guard = map_read();
+        let Some(m) = guard.as_ref() else { return };
+        for dest in candidates {
+            let Some(s) = m.get(&dest) else { continue };
+            if s.top || s.updatable || !s.compactable || s.lease.is_none() {
+                continue;
+            }
+            if ready_jobs.len() >= MAX_PER_CALL {
+                requeue.push(dest);
+                continue;
+            }
+            match s.compacted_size() {
+                None => requeue.push(dest), // GPU build not landed yet
+                Some(n) if n > 0 && n.saturating_mul(10) <= s.size.saturating_mul(9) => {
+                    ready_jobs.push((dest, s.gpu, n));
+                }
+                Some(_) => {} // <10% savings; keep existing lease
+            }
+        }
+    }
+    if !requeue.is_empty() {
+        let mut q = REHYDRATED_COMPACT.lock().unwrap_or_else(|e| e.into_inner());
+        for d in requeue {
+            if q.len() < 4096 {
+                q.push_back(d);
+            }
+        }
+    }
+    if ready_jobs.is_empty() {
+        return;
+    }
+
+    // Allocate tighter leases outside the MAP write lock.
+    let mut planned: Vec<(u64, u64, u64, Arc<Lease>)> = Vec::with_capacity(ready_jobs.len());
+    for (dest, from_gpu, compact_bytes) in ready_jobs {
+        if let Some(lease) = Lease::take(compact_bytes) {
+            planned.push((dest, from_gpu, compact_bytes, Arc::new(lease)));
+        }
+    }
+    if planned.is_empty() {
+        return;
+    }
+
+    let mut pre_res: Vec<ID3D12Resource> = Vec::new();
+    let mut post_res: Vec<ID3D12Resource> = Vec::new();
+    let mut copies: Vec<(u64, u64)> = Vec::with_capacity(planned.len());
+    {
+        let mut m_guard = map();
+        let Some(m) = m_guard.as_mut() else { return };
+        for (dest, expected_gpu, compact_bytes, new_lease) in planned {
+            let Some(old) = m.get(&dest) else { continue };
+            if old.gpu != expected_gpu || old.top || old.updatable || !old.compactable || old.lease.is_none() {
+                continue;
+            }
+            let new_gpu = new_lease.gpu;
+            let new_res = new_lease.resource.clone();
+            let old_res = old.resource.clone();
+            let old_lease = old.lease.clone();
+            let replacement = Structure {
+                resource: new_res.clone(),
+                gpu: new_gpu,
+                size: compact_bytes,
+                lease: Some(new_lease.clone()),
+                span: None,
+                top: false,
+                updatable: false,
+                build_flags: old.build_flags & !ALLOW_COMPACTION,
+                geom_sig: old.geom_sig,
+                holds: None,
+                range: old.range.clone(),
+                ranges: None,
+                compactable: false,
+                compacted: None,
+                updated: None,
+            };
+            put(m, dest, replacement);
+            l.keep(&old_res);
+            l.keep(&new_res);
+            if let Some(ol) = old_lease {
+                l.hold(Box::new(ol));
+            }
+            l.hold(Box::new(new_lease));
+            collect_build_resource(&mut pre_res, &old_res);
+            collect_build_resource(&mut pre_res, &new_res);
+            collect_build_resource(&mut post_res, &new_res);
+            copies.push((new_gpu, expected_gpu));
+        }
+    }
+    if copies.is_empty() {
+        return;
+    }
+    l.note_rt_write();
+    // SAFETY: an open command list; source and destination buffers are kept alive on `l`.
+    unsafe {
+        if !pre_res.is_empty() {
+            l4.ResourceBarrier(&scoped_uav_barriers(pre_res.iter()));
+        }
+        for (dst_gpu, src_gpu) in copies {
+            l4.CopyRaytracingAccelerationStructure(
+                dst_gpu,
+                src_gpu,
+                D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT,
+            );
+        }
+        if !post_res.is_empty() {
+            l4.ResourceBarrier(&scoped_uav_barriers(post_res.iter()));
+        }
     }
 }
 
@@ -4649,7 +4828,7 @@ fn pass(device: &ID3D12Device, what: &str, source: &str, shape: &RootShape) -> O
             None,
             s!("main"),
             s!("cs_5_1"),
-            0,
+            1 << 15, // D3DCOMPILE_OPTIMIZATION_LEVEL3
             0,
             &mut code,
             Some(&mut errors),

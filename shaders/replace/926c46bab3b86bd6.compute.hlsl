@@ -317,12 +317,11 @@ void views_init()
 // its own dwords, one barrier, every thread reads them all. Two sets used in turn: a set is written again
 // only two meetings later, after the barrier of the meeting between, so every thread has read it by then.
 // Every meeting is reached by every thread of the group (uniform control flow).
-static const uint MAX_WAVES = 16u;                                // 64 threads, waves of 4 lanes or more
+static const uint MAX_WAVES = 2u;                                 // 64 threads, [WaveSize(32)] = 2 waves
 groupshared uint g_lds0;
 groupshared uint g_meet[2][MAX_WAVES][8];
-groupshared uint g_count;
 static uint wave_id;          // the host wave's number in the group
-static uint wave_n;           // host waves in the group
+static const uint wave_n = 2u; // host waves in the group
 static uint meet_set;         // the set the next meeting uses
 
 uint meet_begin() { uint m = meet_set; meet_set ^= 1u; return m; }
@@ -2273,19 +2272,16 @@ void run_copy(bool inc, uint lx, uint ly)
     }
 }
 
+[WaveSize(32)]
 [numthreads(64, 1, 1)]
 void main(uint3 gid : SV_GroupID, uint idx : SV_GroupIndex)
 {
     uint lx = idx & 7u, ly = (idx >> 3u) & 7u;                    // console thread (v0, v1)
     views_init();
-    if (idx == 0u) { g_lds0 = 0u; g_count = 0u; }                // 0x60-0x68: thread (0, 0)
+    if (idx == 0u) g_lds0 = 0u;                                   // 0x60-0x68: thread (0, 0)
     GroupMemoryBarrierWithGroupSync();
-    // Each host wave's own dword of the meetings: its number in the order the waves take one.
-    uint first = 0u;
-    if (WaveIsFirstLane()) InterlockedAdd(g_count, 1u, first);
-    wave_id = WaveReadLaneFirst(first);
+    wave_id = idx >> 5u;
     meet_set = 0u;
-    wave_n = (64u + WaveGetLaneCount() - 1u) / WaveGetLaneCount();
 
     // 0x2c-0x1e0: the near-plane mask's bits at the pixel and its neighbours pick the copy.
     Raw b40 = rB_40;

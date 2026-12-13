@@ -154,7 +154,6 @@ struct SPIRV_Cross_Input
     uint gl_LocalInvocationIndex : SV_GroupIndex;
 };
 
-groupshared uint _81[512];
 
 uint spvPackHalf2x16(float2 value)
 {
@@ -169,6 +168,78 @@ float2 spvUnpackHalf2x16(uint value)
 
 // The candidate body of site 0 (console C 0x2a48 .. J 0x2c8c): the walk's, as the translation has it,
 // with what it reads of the walk from the query (header). Arguments: a0 _142, a1 _2082, a2 _3857, a3 _2072, a4 _3858, a5 _2068, a6 _3856, a7 _68.
+static uint _hc_site0_commits_s2, _hc_site0_commits_sh2;
+static uint _hc_site0_commits_s1, _hc_site0_commits_sh1;
+static uint _hc_site1_commits_s2, _hc_site1_commits_sh2;
+static uint _hc_site1_commits_s1, _hc_site1_commits_sh1;
+static uint _hc_site2_commits_s2, _hc_site2_commits_sh2;
+static uint _hc_site2_commits_s1, _hc_site2_commits_sh1;
+static uint _hc_site3_commits_s2, _hc_site3_commits_sh2;
+static uint _hc_site3_commits_s1, _hc_site3_commits_sh1;
+static uint _hc_site4_commits_s2, _hc_site4_commits_sh2;
+static uint _hc_site4_commits_s1, _hc_site4_commits_sh1;
+static uint _hc_site5_commits_s2, _hc_site5_commits_sh2;
+static uint _hc_site5_commits_s1, _hc_site5_commits_sh1;
+static uint _hc_site6_commits_s2, _hc_site6_commits_sh2;
+static uint _hc_site6_commits_s1, _hc_site6_commits_sh1;
+static uint _hc_site7_commits_s2, _hc_site7_commits_sh2;
+static uint _hc_site7_commits_s1, _hc_site7_commits_sh1;
+static uint _hc_site8_commits_s2, _hc_site8_commits_sh2;
+static uint _hc_site8_commits_s1, _hc_site8_commits_sh1;
+static uint _hc_site9_commits_s2, _hc_site9_commits_sh2;
+static uint _hc_site9_commits_s1, _hc_site9_commits_sh1;
+static uint _hc_site10_commits_s2, _hc_site10_commits_sh2;
+static uint _hc_site10_commits_s1, _hc_site10_commits_sh1;
+static uint _hc_site11_commits_s2, _hc_site11_commits_sh2;
+static uint _hc_site11_commits_s1, _hc_site11_commits_sh1;
+static uint _hc_site12_commits_s2, _hc_site12_commits_sh2;
+static uint _hc_site12_commits_s1, _hc_site12_commits_sh1;
+static uint _hc_site13_commits_s2, _hc_site13_commits_sh2;
+static uint _hc_site13_commits_s1, _hc_site13_commits_sh1;
+static uint _hc_site14_commits_s2, _hc_site14_commits_sh2;
+static uint _hc_site14_commits_s1, _hc_site14_commits_sh1;
+static uint _hc_site15_commits_s2, _hc_site15_commits_sh2;
+static uint _hc_site15_commits_s1, _hc_site15_commits_sh1;
+static uint _hc_site16_commits_s2, _hc_site16_commits_sh2;
+static uint _hc_site16_commits_s1, _hc_site16_commits_sh1;
+static uint _hc_site17_commits_s2, _hc_site17_commits_sh2;
+static uint _hc_site17_commits_s1, _hc_site17_commits_sh1;
+static uint _hc_site18_commits_s2, _hc_site18_commits_sh2;
+static uint _hc_site18_commits_s1, _hc_site18_commits_sh1;
+static uint _hc_site19_commits_s2, _hc_site19_commits_sh2;
+static uint _hc_site19_commits_s1, _hc_site19_commits_sh1;
+static uint _hc_site20_commits_s2, _hc_site20_commits_sh2;
+static uint _hc_site20_commits_s1, _hc_site20_commits_sh1;
+static uint _hc_site21_commits_s2, _hc_site21_commits_sh2;
+static uint _hc_site21_commits_s1, _hc_site21_commits_sh1;
+static uint _hc_site22_commits_s2, _hc_site22_commits_sh2;
+static uint _hc_site22_commits_s1, _hc_site22_commits_sh1;
+static uint _hc_site23_commits_s2, _hc_site23_commits_sh2;
+static uint _hc_site23_commits_s1, _hc_site23_commits_sh1;
+static uint _hc_site24_commits_s2, _hc_site24_commits_sh2;
+static uint _hc_site24_commits_s1, _hc_site24_commits_sh1;
+static uint _hc_site25_commits_s2, _hc_site25_commits_sh2;
+static uint _hc_site25_commits_s1, _hc_site25_commits_sh1;
+static uint _hc_site26_commits_s2, _hc_site26_commits_sh2;
+static uint _hc_site26_commits_s1, _hc_site26_commits_sh1;
+static uint _hc_site27_commits_s2, _hc_site27_commits_sh2;
+static uint _hc_site27_commits_s1, _hc_site27_commits_sh1;
+static uint _hc_site28_commits_s2, _hc_site28_commits_sh2;
+static uint _hc_site28_commits_s1, _hc_site28_commits_sh1;
+static uint _hc_site29_commits_s2, _hc_site29_commits_sh2;
+static uint _hc_site29_commits_s1, _hc_site29_commits_sh1;
+static uint _hc_site30_commits_s2, _hc_site30_commits_sh2;
+static uint _hc_site30_commits_s1, _hc_site30_commits_sh1;
+static uint _hc_site31_commits_s2, _hc_site31_commits_sh2;
+static uint _hc_site31_commits_s1, _hc_site31_commits_sh1;
+static uint _hc_site32_commits_s2, _hc_site32_commits_sh2;
+static uint _hc_site32_commits_s1, _hc_site32_commits_sh1;
+static uint _hc_site33_commits_s2, _hc_site33_commits_sh2;
+static uint _hc_site33_commits_s1, _hc_site33_commits_sh1;
+static uint _hc_site34_commits_s2, _hc_site34_commits_sh2;
+static uint _hc_site34_commits_s1, _hc_site34_commits_sh1;
+static uint _hc_site35_commits_s2, _hc_site35_commits_sh2;
+static uint _hc_site35_commits_s1, _hc_site35_commits_sh1;
 bool site0_commits(float cand_t, uint cand_instance_id, uint cand_contribution, uint cand_geometry, uint a0, float a1, uint a2, float a3, uint a4, float a5, uint a6, SamplerState a7)
 {
     uint b2 = cand_contribution;
@@ -216,16 +287,16 @@ bool site0_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site0_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site0_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site0_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site0_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -299,16 +370,16 @@ bool site1_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site1_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site1_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site1_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site1_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -383,16 +454,16 @@ bool site2_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site2_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site2_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site2_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site2_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -467,16 +538,16 @@ bool site3_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site3_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site3_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site3_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site3_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -550,16 +621,16 @@ bool site4_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site4_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site4_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site4_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site4_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -634,16 +705,16 @@ bool site5_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site5_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site5_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site5_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site5_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -717,18 +788,18 @@ bool site6_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         uint b29 = asuint(asfloat(cand_instance_id));
         uint b30 = ((b29 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site6_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site6_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         float b38 = a5 * cand_t;
         float b39 = b38 + asfloat(a6);
         uint b40 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b29)) << 5u;
-        uint b41 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site6_commits_s2;
         uint b42 = min(b41, 999999u);
-        uint b43 = asuint(asfloat(view_shifts.Load<uint>((min((min(b41, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b43 = _hc_site6_commits_sh2;
         uint b44 = b40 + b43;
         uint b51 = b40 + 16u;
         uint b52 = b51 + b43;
@@ -800,18 +871,18 @@ bool site7_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         uint b27 = asuint(asfloat(cand_instance_id));
         uint b28 = ((b27 >> 10u) & 8191u) * 68u;
         uint b29 = b28 + 48u;
-        uint b30 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b30 = _hc_site7_commits_s1;
         uint b31 = min(b30, 999999u);
-        uint b32 = asuint(asfloat(view_shifts.Load<uint>((min((min(b30, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site7_commits_sh1;
         uint b33 = b28 + 60u;
         uint b34 = b29 + b32;
         uint b35 = b33 + b32;
         float b36 = a6 * cand_t;
         float b37 = b36 + a7;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b31).Load<uint>((min(((b35 < b32) ? b33 : b35), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site7_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site7_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -884,18 +955,18 @@ bool site8_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         uint b28 = asuint(asfloat(cand_instance_id));
         uint b29 = ((b28 >> 10u) & 8191u) * 68u;
         uint b30 = b29 + 48u;
-        uint b31 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b31 = _hc_site8_commits_s1;
         uint b32 = min(b31, 999999u);
-        uint b33 = asuint(asfloat(view_shifts.Load<uint>((min((min(b31, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site8_commits_sh1;
         uint b34 = b29 + 60u;
         uint b35 = b30 + b33;
         uint b36 = b34 + b33;
         float b37 = a5 * cand_t;
         float b38 = b37 + asfloat(a6);
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b32).Load<uint>((min(((b36 < b33) ? b34 : b36), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site8_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site8_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -969,18 +1040,18 @@ bool site9_commits(float cand_t, uint cand_instance_id, uint cand_contribution, 
         uint b29 = asuint(asfloat(cand_instance_id));
         uint b30 = ((b29 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site9_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site9_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         float b38 = a5 * cand_t;
         float b39 = b38 + asfloat(a6);
         uint b40 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b29)) << 5u;
-        uint b41 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site9_commits_s2;
         uint b42 = min(b41, 999999u);
-        uint b43 = asuint(asfloat(view_shifts.Load<uint>((min((min(b41, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b43 = _hc_site9_commits_sh2;
         uint b44 = b40 + b43;
         uint b51 = b40 + 16u;
         uint b52 = b51 + b43;
@@ -1052,18 +1123,18 @@ bool site10_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b27 = asuint(asfloat(cand_instance_id));
         uint b28 = ((b27 >> 10u) & 8191u) * 68u;
         uint b29 = b28 + 48u;
-        uint b30 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b30 = _hc_site10_commits_s1;
         uint b31 = min(b30, 999999u);
-        uint b32 = asuint(asfloat(view_shifts.Load<uint>((min((min(b30, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site10_commits_sh1;
         uint b33 = b28 + 60u;
         uint b34 = b29 + b32;
         uint b35 = b33 + b32;
         float b36 = a6 * cand_t;
         float b37 = b36 + a7;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b31).Load<uint>((min(((b35 < b32) ? b33 : b35), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site10_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site10_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -1136,18 +1207,18 @@ bool site11_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b28 = asuint(asfloat(cand_instance_id));
         uint b29 = ((b28 >> 10u) & 8191u) * 68u;
         uint b30 = b29 + 48u;
-        uint b31 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b31 = _hc_site11_commits_s1;
         uint b32 = min(b31, 999999u);
-        uint b33 = asuint(asfloat(view_shifts.Load<uint>((min((min(b31, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site11_commits_sh1;
         uint b34 = b29 + 60u;
         uint b35 = b30 + b33;
         uint b36 = b34 + b33;
         float b37 = a5 * cand_t;
         float b38 = b37 + asfloat(a6);
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b32).Load<uint>((min(((b36 < b33) ? b34 : b36), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site11_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site11_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -1222,16 +1293,16 @@ bool site12_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site12_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site12_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site12_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site12_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -1305,16 +1376,16 @@ bool site13_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site13_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site13_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site13_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site13_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -1389,16 +1460,16 @@ bool site14_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site14_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site14_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site14_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site14_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -1473,16 +1544,16 @@ bool site15_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site15_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site15_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site15_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site15_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -1556,16 +1627,16 @@ bool site16_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site16_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site16_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site16_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site16_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -1640,16 +1711,16 @@ bool site17_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site17_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site17_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site17_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site17_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -1723,18 +1794,18 @@ bool site18_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b29 = asuint(asfloat(cand_instance_id));
         uint b30 = ((b29 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site18_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site18_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         float b38 = a5 * cand_t;
         float b39 = b38 + asfloat(a6);
         uint b40 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b29)) << 5u;
-        uint b41 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site18_commits_s2;
         uint b42 = min(b41, 999999u);
-        uint b43 = asuint(asfloat(view_shifts.Load<uint>((min((min(b41, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b43 = _hc_site18_commits_sh2;
         uint b44 = b40 + b43;
         uint b51 = b40 + 16u;
         uint b52 = b51 + b43;
@@ -1806,18 +1877,18 @@ bool site19_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b27 = asuint(asfloat(cand_instance_id));
         uint b28 = ((b27 >> 10u) & 8191u) * 68u;
         uint b29 = b28 + 48u;
-        uint b30 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b30 = _hc_site19_commits_s1;
         uint b31 = min(b30, 999999u);
-        uint b32 = asuint(asfloat(view_shifts.Load<uint>((min((min(b30, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site19_commits_sh1;
         uint b33 = b28 + 60u;
         uint b34 = b29 + b32;
         uint b35 = b33 + b32;
         float b36 = a6 * cand_t;
         float b37 = b36 + a7;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b31).Load<uint>((min(((b35 < b32) ? b33 : b35), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site19_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site19_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -1890,18 +1961,18 @@ bool site20_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b28 = asuint(asfloat(cand_instance_id));
         uint b29 = ((b28 >> 10u) & 8191u) * 68u;
         uint b30 = b29 + 48u;
-        uint b31 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b31 = _hc_site20_commits_s1;
         uint b32 = min(b31, 999999u);
-        uint b33 = asuint(asfloat(view_shifts.Load<uint>((min((min(b31, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site20_commits_sh1;
         uint b34 = b29 + 60u;
         uint b35 = b30 + b33;
         uint b36 = b34 + b33;
         float b37 = a5 * cand_t;
         float b38 = b37 + asfloat(a6);
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b32).Load<uint>((min(((b36 < b33) ? b34 : b36), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site20_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site20_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -1974,18 +2045,18 @@ bool site21_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b28 = asuint(asfloat(cand_instance_id));
         uint b29 = ((b28 >> 10u) & 8191u) * 68u;
         uint b30 = b29 + 48u;
-        uint b31 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b31 = _hc_site21_commits_s1;
         uint b32 = min(b31, 999999u);
-        uint b33 = asuint(asfloat(view_shifts.Load<uint>((min((min(b31, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site21_commits_sh1;
         uint b34 = b29 + 60u;
         uint b35 = b30 + b33;
         uint b36 = b34 + b33;
         float b37 = a5 * cand_t;
         float b38 = b37 + asfloat(a6);
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b32).Load<uint>((min(((b36 < b33) ? b34 : b36), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site21_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site21_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2057,18 +2128,18 @@ bool site22_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b27 = asuint(asfloat(cand_instance_id));
         uint b28 = ((b27 >> 10u) & 8191u) * 68u;
         uint b29 = b28 + 48u;
-        uint b30 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b30 = _hc_site22_commits_s1;
         uint b31 = min(b30, 999999u);
-        uint b32 = asuint(asfloat(view_shifts.Load<uint>((min((min(b30, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site22_commits_sh1;
         uint b33 = b28 + 60u;
         uint b34 = b29 + b32;
         uint b35 = b33 + b32;
         float b36 = a6 * cand_t;
         float b37 = b36 + a7;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b31).Load<uint>((min(((b35 < b32) ? b33 : b35), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a5 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site22_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site22_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -2141,18 +2212,18 @@ bool site23_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         uint b28 = asuint(asfloat(cand_instance_id));
         uint b29 = ((b28 >> 10u) & 8191u) * 68u;
         uint b30 = b29 + 48u;
-        uint b31 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b31 = _hc_site23_commits_s1;
         uint b32 = min(b31, 999999u);
-        uint b33 = asuint(asfloat(view_shifts.Load<uint>((min((min(b31, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site23_commits_sh1;
         uint b34 = b29 + 60u;
         uint b35 = b30 + b33;
         uint b36 = b34 + b33;
         float b37 = a5 * cand_t;
         float b38 = b37 + asfloat(a6);
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b32).Load<uint>((min(((b36 < b33) ? b34 : b36), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site23_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site23_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2227,16 +2298,16 @@ bool site24_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site24_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site24_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site24_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site24_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2310,16 +2381,16 @@ bool site25_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site25_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site25_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site25_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site25_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -2394,16 +2465,16 @@ bool site26_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site26_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site26_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site26_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site26_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2478,16 +2549,16 @@ bool site27_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site27_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site27_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site27_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site27_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2561,16 +2632,16 @@ bool site28_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site28_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site28_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site28_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site28_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -2645,16 +2716,16 @@ bool site29_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site29_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site29_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site29_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site29_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2729,16 +2800,16 @@ bool site30_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site30_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site30_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site30_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site30_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2812,16 +2883,16 @@ bool site31_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site31_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site31_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site31_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site31_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -2896,16 +2967,16 @@ bool site32_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site32_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site32_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site32_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site32_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -2980,16 +3051,16 @@ bool site33_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site33_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site33_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site33_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site33_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -3063,16 +3134,16 @@ bool site34_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b29 = b28 + a6;
         uint b30 = ((b27 >> 10u) & 8191u) * 68u;
         uint b31 = b30 + 48u;
-        uint b32 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b32 = _hc_site34_commits_s1;
         uint b33 = min(b32, 999999u);
-        uint b34 = asuint(asfloat(view_shifts.Load<uint>((min((min(b32, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b34 = _hc_site34_commits_sh1;
         uint b35 = b30 + 60u;
         uint b36 = b31 + b34;
         uint b37 = b35 + b34;
         uint b38 = ((asuint(asfloat(heap_ByteAddressBuffer(b33).Load<uint>((min(((b37 < b34) ? b35 : b37), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b27)) << 5u;
-        uint b39 = asuint(asfloat(table_lists.Load<uint>((min((((a7 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b39 = _hc_site34_commits_s2;
         uint b40 = min(b39, 999999u);
-        uint b41 = asuint(asfloat(view_shifts.Load<uint>((min((min(b39, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b41 = _hc_site34_commits_sh2;
         uint b42 = b38 + b41;
         uint b49 = b38 + 16u;
         uint b50 = b49 + b41;
@@ -3147,16 +3218,16 @@ bool site35_commits(float cand_t, uint cand_instance_id, uint cand_contribution,
         float b30 = b29 + asfloat(a6);
         uint b31 = ((b28 >> 10u) & 8191u) * 68u;
         uint b32 = b31 + 48u;
-        uint b33 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b33 = _hc_site35_commits_s1;
         uint b34 = min(b33, 999999u);
-        uint b35 = asuint(asfloat(view_shifts.Load<uint>((min((min(b33, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b35 = _hc_site35_commits_sh1;
         uint b36 = b31 + 60u;
         uint b37 = b32 + b35;
         uint b38 = b36 + b35;
         uint b39 = ((asuint(asfloat(heap_ByteAddressBuffer(b34).Load<uint>((min(((b38 < b35) ? b36 : b38), 2147483584u) >> 2u) * 4 + 0))) >> 16u) + (1023u & b28)) << 5u;
-        uint b40 = asuint(asfloat(table_lists.Load<uint>((min((((a0 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b40 = _hc_site35_commits_s2;
         uint b41 = min(b40, 999999u);
-        uint b42 = asuint(asfloat(view_shifts.Load<uint>((min((min(b40, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+        uint b42 = _hc_site35_commits_sh2;
         uint b43 = b39 + b42;
         uint b50 = b39 + 16u;
         uint b51 = b50 + b42;
@@ -3688,11 +3759,11 @@ void comp_main()
                             uint _1548 = _1545 ? (_1543 << 4u) : 0u;
                             uint _1549 = min((_1545 ? 606783u : _1543), 999999u);
                             uint _1554 = min((_1548 + 528u), 2147483584u) >> 2u;
-                            float4 _1567 = asfloat(uint4(heap_ByteAddressBuffer(_1549).Load<uint>(_1554 * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1554 + 1u) * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1554 + 2u) * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1554 + 3u) * 4 + 0)));
+                            float4 _1567 = asfloat(heap_ByteAddressBuffer(_1549).Load4(_1554 * 4u));
                             uint _1575 = min((_1548 + 544u), 2147483584u) >> 2u;
-                            float4 _1588 = asfloat(uint4(heap_ByteAddressBuffer(_1549).Load<uint>(_1575 * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1575 + 1u) * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1575 + 2u) * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1575 + 3u) * 4 + 0)));
+                            float4 _1588 = asfloat(heap_ByteAddressBuffer(_1549).Load4(_1575 * 4u));
                             uint _1596 = min((_1548 + 560u), 2147483584u) >> 2u;
-                            float4 _1609 = asfloat(uint4(heap_ByteAddressBuffer(_1549).Load<uint>(_1596 * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1596 + 1u) * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1596 + 2u) * 4 + 0), heap_ByteAddressBuffer(_1549).Load<uint>((_1596 + 3u) * 4 + 0)));
+                            float4 _1609 = asfloat(heap_ByteAddressBuffer(_1549).Load4(_1596 * 4u));
                             float _1614 = _1567.x * _1284;
                             float _1615 = _1588.x * _1284;
                             float _1616 = _1609.x * _1284;
@@ -5298,7 +5369,7 @@ void comp_main()
                         bool _3406 = (_3404 >> 31u) != 0u;
                         uint _3410 = min((_3406 ? 606783u : _3404), 999999u);
                         uint _3414 = min(((_3406 ? (_3404 << 4u) : 0u) + 176u), 2147483584u) >> 2u;
-                        float2 _3421 = asfloat(uint2(heap_ByteAddressBuffer(_3410).Load<uint>(_3414 * 4 + 0), heap_ByteAddressBuffer(_3410).Load<uint>((_3414 + 1u) * 4 + 0)));
+                        float2 _3421 = asfloat(heap_ByteAddressBuffer(_3410).Load2(_3414 * 4u));
                         float _3423 = _3421.y;
                         float _3424 = _3421.x - _3423;
                         float _3425 = asfloat(_1717);
@@ -5311,7 +5382,7 @@ void comp_main()
                             bool _3435 = (_3433 >> 31u) != 0u;
                             uint _3439 = min((_3435 ? 606783u : _3433), 999999u);
                             uint _3443 = min(((_3435 ? (_3433 << 4u) : 0u) + 192u), 2147483584u) >> 2u;
-                            float2 _3450 = asfloat(uint2(heap_ByteAddressBuffer(_3439).Load<uint>(_3443 * 4 + 0), heap_ByteAddressBuffer(_3439).Load<uint>((_3443 + 1u) * 4 + 0)));
+                            float2 _3450 = asfloat(heap_ByteAddressBuffer(_3439).Load2(_3443 * 4u));
                             float _3452 = _3450.y;
                             float _3453 = _3450.x - _3452;
                             float _3454 = _3425 * _3453;
@@ -5379,7 +5450,7 @@ void comp_main()
                             bool _3502 = (_3500 >> 31u) != 0u;
                             uint _3506 = min((_3502 ? 606783u : _3500), 999999u);
                             uint _3510 = min(((_3502 ? (_3500 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                            float2 _3517 = asfloat(uint2(heap_ByteAddressBuffer(_3506).Load<uint>(_3510 * 4 + 0), heap_ByteAddressBuffer(_3506).Load<uint>((_3510 + 1u) * 4 + 0)));
+                            float2 _3517 = asfloat(heap_ByteAddressBuffer(_3506).Load2(_3510 * 4u));
                             float _3518 = _3517.x;
                             uint _3520 = 7u & _3491;
                             bool _3522 = 5u != _3520;
@@ -5607,6 +5678,10 @@ void comp_main()
                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                         rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                        _hc_site0_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                        _hc_site0_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site0_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                        _hc_site0_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                        _hc_site0_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site0_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                         while (rq.Proceed())
                                         {
                                             // the walk's stop (console 0x2dcc): the lane leaves where 65535u > its count of passes fails
@@ -5938,6 +6013,10 @@ void comp_main()
                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                         rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                        _hc_site1_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site1_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site1_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site1_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site1_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site1_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                         while (rq.Proceed())
                                                         {
                                                             // the walk's stop (console 0x3e8c): the lane leaves where 65535u > its count of passes fails
@@ -6339,6 +6418,10 @@ void comp_main()
                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                     rq.TraceRayInline(scene1, _11333, 0xA0u, rq_ray);
+                                                    _hc_site2_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site2_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site2_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site2_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site2_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site2_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                     while (rq.Proceed())
                                                     {
                                                         // the walk's stop (console 0x4ebc): the lane leaves where 65535u > its count of passes fails
@@ -6822,7 +6905,7 @@ void comp_main()
                                                             uint _15508 = min(_15507, 999999u);
                                                             uint _15512 = min((min(_15507, 2097151u) << 2u), 2147483584u);
                                                             uint _15519 = min(asuint(asfloat(view_shifts.Load<uint>((_15512 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                            float2 _15526 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_15508)).Load<uint>(_15519 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_15508)).Load<uint>((_15519 + 1u) * 4 + 0)));
+                                                            float2 _15526 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_15508)).Load2(_15519 * 4u));
                                                             uint _15534 = ((asuint(_15526.x) << 4u) & 2097136u) | 12u;
                                                             uint _15536 = (_15463 << 2u) + _15534;
                                                             uint _15541 = asuint(asfloat(view_shifts.Load<uint>((_15512 >> 2u) * 4 + 0)));
@@ -6832,7 +6915,7 @@ void comp_main()
                                                             uint _15559 = 12u + (32752u & (_15550 >> 17u));
                                                             uint _15560 = _15559 + _15558;
                                                             uint _15564 = min(((_15560 < _15558) ? _15559 : _15560), 2147483584u) >> 2u;
-                                                            float2 _15571 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_15508)).Load<uint>(_15564 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_15508)).Load<uint>((_15564 + 1u) * 4 + 0)));
+                                                            float2 _15571 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_15508)).Load2(_15564 * 4u));
                                                             uint _15585 = (_15534 + (asuint(_15526.y) << 2u)) + ((((asuint(_15571.x) << 2u) & 65536u) | (65535u & asuint(_15571.y))) << 1u);
                                                             uint _15587 = _15585 + (254u & (_15550 << 1u));
                                                             uint _15588 = 2147483644u & _15587;
@@ -6888,7 +6971,7 @@ void comp_main()
                                                         uint _15705 = _15304 + 28u;
                                                         uint _15706 = _15705 + _15703;
                                                         uint _15710 = min(((_15706 < _15703) ? _15705 : _15706), 2147483584u) >> 2u;
-                                                        float2 _15717 = asfloat(uint2(heap_ByteAddressBuffer(_15694).Load<uint>(_15710 * 4 + 0), heap_ByteAddressBuffer(_15694).Load<uint>((_15710 + 1u) * 4 + 0)));
+                                                        float2 _15717 = asfloat(heap_ByteAddressBuffer(_15694).Load2(_15710 * 4u));
                                                         uint _15719 = asuint(_15717.x);
                                                         uint _15721 = asuint(_15717.y);
                                                         uint _15727 = min(min(((_15461 << 5u) >> 5u), 606782u), 999999u);
@@ -7444,7 +7527,7 @@ void comp_main()
                                     bool _16001 = (_15999 >> 31u) != 0u;
                                     uint _16005 = min((_16001 ? 606783u : _15999), 999999u);
                                     uint _16009 = min(((_16001 ? (_15999 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                    float2 _16016 = asfloat(uint2(heap_ByteAddressBuffer(_16005).Load<uint>(_16009 * 4 + 0), heap_ByteAddressBuffer(_16005).Load<uint>((_16009 + 1u) * 4 + 0)));
+                                    float2 _16016 = asfloat(heap_ByteAddressBuffer(_16005).Load2(_16009 * 4u));
                                     float _16017 = _16016.x;
                                     uint _16019 = 7u & _15990;
                                     bool _16021 = 5u != _16019;
@@ -7666,6 +7749,10 @@ void comp_main()
                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                 rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                _hc_site3_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site3_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site3_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site3_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site3_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site3_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                 while (rq.Proceed())
                                                 {
                                                     // the walk's stop (console 0x6c14): the lane leaves where 65535u > its count of passes fails
@@ -7916,6 +8003,10 @@ void comp_main()
                                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                 rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                _hc_site4_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site4_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site4_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site4_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site4_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site4_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // the walk's stop (console 0x7cdc): the lane leaves where 65535u > its count of passes fails
@@ -8201,6 +8292,10 @@ void comp_main()
                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                             rq.TraceRayInline(scene1, _23696, 0xA0u, rq_ray);
+                                                            _hc_site5_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site5_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site5_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site5_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site5_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site5_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                             while (rq.Proceed())
                                                             {
                                                                 // the walk's stop (console 0x8d1c): the lane leaves where 65535u > its count of passes fails
@@ -8542,7 +8637,7 @@ void comp_main()
                                                                     uint _27815 = min(_27814, 999999u);
                                                                     uint _27819 = min((min(_27814, 2097151u) << 2u), 2147483584u);
                                                                     uint _27826 = min(asuint(asfloat(view_shifts.Load<uint>((_27819 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                    float2 _27833 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_27815)).Load<uint>(_27826 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_27815)).Load<uint>((_27826 + 1u) * 4 + 0)));
+                                                                    float2 _27833 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_27815)).Load2(_27826 * 4u));
                                                                     uint _27840 = ((asuint(_27833.x) << 4u) & 2097136u) | 12u;
                                                                     uint _27842 = (_27771 << 2u) + _27840;
                                                                     uint _27847 = asuint(asfloat(view_shifts.Load<uint>((_27819 >> 2u) * 4 + 0)));
@@ -8552,7 +8647,7 @@ void comp_main()
                                                                     uint _27864 = 12u + (32752u & (_27856 >> 17u));
                                                                     uint _27865 = _27864 + _27863;
                                                                     uint _27869 = min(((_27865 < _27863) ? _27864 : _27865), 2147483584u) >> 2u;
-                                                                    float2 _27876 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_27815)).Load<uint>(_27869 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_27815)).Load<uint>((_27869 + 1u) * 4 + 0)));
+                                                                    float2 _27876 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_27815)).Load2(_27869 * 4u));
                                                                     uint _27889 = (_27840 + (asuint(_27833.y) << 2u)) + ((((asuint(_27876.x) << 2u) & 65536u) | (65535u & asuint(_27876.y))) << 1u);
                                                                     uint _27891 = _27889 + (254u & (_27856 << 1u));
                                                                     uint _27892 = 2147483644u & _27891;
@@ -8608,7 +8703,7 @@ void comp_main()
                                                                 uint _28008 = _27618 + 28u;
                                                                 uint _28009 = _28008 + _28006;
                                                                 uint _28013 = min(((_28009 < _28006) ? _28008 : _28009), 2147483584u) >> 2u;
-                                                                float2 _28020 = asfloat(uint2(heap_ByteAddressBuffer(_27997).Load<uint>(_28013 * 4 + 0), heap_ByteAddressBuffer(_27997).Load<uint>((_28013 + 1u) * 4 + 0)));
+                                                                float2 _28020 = asfloat(heap_ByteAddressBuffer(_27997).Load2(_28013 * 4u));
                                                                 uint _28022 = asuint(_28020.x);
                                                                 uint _28024 = asuint(_28020.y);
                                                                 uint _28030 = min(min(((_27770 << 5u) >> 5u), 606782u), 999999u);
@@ -9110,11 +9205,11 @@ void comp_main()
                                         uint _28920 = _28917 ? (_28915 << 4u) : 0u;
                                         uint _28921 = min((_28917 ? 606783u : _28915), 999999u);
                                         uint _28925 = min((_28920 + 528u), 2147483584u) >> 2u;
-                                        float4 _28938 = asfloat(uint4(heap_ByteAddressBuffer(_28921).Load<uint>(_28925 * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28925 + 1u) * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28925 + 2u) * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28925 + 3u) * 4 + 0)));
+                                        float4 _28938 = asfloat(heap_ByteAddressBuffer(_28921).Load4(_28925 * 4u));
                                         uint _28945 = min((_28920 + 544u), 2147483584u) >> 2u;
-                                        float4 _28958 = asfloat(uint4(heap_ByteAddressBuffer(_28921).Load<uint>(_28945 * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28945 + 1u) * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28945 + 2u) * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28945 + 3u) * 4 + 0)));
+                                        float4 _28958 = asfloat(heap_ByteAddressBuffer(_28921).Load4(_28945 * 4u));
                                         uint _28965 = min((_28920 + 560u), 2147483584u) >> 2u;
-                                        float4 _28978 = asfloat(uint4(heap_ByteAddressBuffer(_28921).Load<uint>(_28965 * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28965 + 1u) * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28965 + 2u) * 4 + 0), heap_ByteAddressBuffer(_28921).Load<uint>((_28965 + 3u) * 4 + 0)));
+                                        float4 _28978 = asfloat(heap_ByteAddressBuffer(_28921).Load4(_28965 * 4u));
                                         float _28983 = _28938.x * _28747;
                                         float _28984 = _28958.x * _28747;
                                         float _28985 = _28978.x * _28747;
@@ -10803,7 +10898,7 @@ void comp_main()
                                         bool _30664 = (_30662 >> 31u) != 0u;
                                         uint _30668 = min((_30664 ? 606783u : _30662), 999999u);
                                         uint _30672 = min(((_30664 ? (_30662 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                        float2 _30679 = asfloat(uint2(heap_ByteAddressBuffer(_30668).Load<uint>(_30672 * 4 + 0), heap_ByteAddressBuffer(_30668).Load<uint>((_30672 + 1u) * 4 + 0)));
+                                        float2 _30679 = asfloat(heap_ByteAddressBuffer(_30668).Load2(_30672 * 4u));
                                         float _30680 = _30679.x;
                                         bool _30685 = _400 ? false : (_402 ? false : (_404 ? false : (_405 ? false : _28708)));
                                         uint _30686 = _30685 ? 0u : asuint(_30641);
@@ -11052,6 +11147,10 @@ void comp_main()
                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                     rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                    _hc_site6_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site6_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site6_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site6_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site6_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site6_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                     while (rq.Proceed())
                                                     {
                                                         // the walk's stop (console 0xbfe4): the lane leaves where 65535u > its count of passes fails
@@ -11406,6 +11505,10 @@ void comp_main()
                                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                     rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                    _hc_site7_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site7_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site7_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site7_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site7_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site7_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                     while (rq.Proceed())
                                                                     {
                                                                         // the walk's stop (console 0xd06c): the lane leaves where 65535u > its count of passes fails
@@ -11837,6 +11940,10 @@ void comp_main()
                                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                 rq.TraceRayInline(scene1, _38452, 0xA0u, rq_ray);
+                                                                _hc_site8_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site8_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site8_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site8_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site8_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site8_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // the walk's stop (console 0xe064): the lane leaves where 65535u > its count of passes fails
@@ -12351,7 +12458,7 @@ void comp_main()
                                                                         uint _42627 = min(_42626, 999999u);
                                                                         uint _42631 = min((min(_42626, 2097151u) << 2u), 2147483584u);
                                                                         uint _42638 = min(asuint(asfloat(view_shifts.Load<uint>((_42631 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                        float2 _42645 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_42627)).Load<uint>(_42638 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_42627)).Load<uint>((_42638 + 1u) * 4 + 0)));
+                                                                        float2 _42645 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_42627)).Load2(_42638 * 4u));
                                                                         uint _42652 = ((asuint(_42645.x) << 4u) & 2097136u) | 12u;
                                                                         uint _42654 = (_42582 << 2u) + _42652;
                                                                         uint _42659 = asuint(asfloat(view_shifts.Load<uint>((_42631 >> 2u) * 4 + 0)));
@@ -12361,7 +12468,7 @@ void comp_main()
                                                                         uint _42676 = 12u + (32752u & (_42668 >> 17u));
                                                                         uint _42677 = _42676 + _42675;
                                                                         uint _42681 = min(((_42677 < _42675) ? _42676 : _42677), 2147483584u) >> 2u;
-                                                                        float2 _42688 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_42627)).Load<uint>(_42681 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_42627)).Load<uint>((_42681 + 1u) * 4 + 0)));
+                                                                        float2 _42688 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_42627)).Load2(_42681 * 4u));
                                                                         uint _42701 = (_42652 + (asuint(_42645.y) << 2u)) + ((((asuint(_42688.x) << 2u) & 65536u) | (65535u & asuint(_42688.y))) << 1u);
                                                                         uint _42703 = _42701 + (254u & (_42668 << 1u));
                                                                         uint _42704 = 2147483644u & _42703;
@@ -12414,7 +12521,7 @@ void comp_main()
                                                                     uint _42819 = _42404 + 28u;
                                                                     uint _42820 = _42819 + _42817;
                                                                     uint _42824 = min(((_42820 < _42817) ? _42819 : _42820), 2147483584u) >> 2u;
-                                                                    float2 _42831 = asfloat(uint2(heap_ByteAddressBuffer(_42808).Load<uint>(_42824 * 4 + 0), heap_ByteAddressBuffer(_42808).Load<uint>((_42824 + 1u) * 4 + 0)));
+                                                                    float2 _42831 = asfloat(heap_ByteAddressBuffer(_42808).Load2(_42824 * 4u));
                                                                     uint _42833 = asuint(_42831.x);
                                                                     uint _42835 = asuint(_42831.y);
                                                                     uint _42841 = min(min(((_42580 << 5u) >> 5u), 606782u), 999999u);
@@ -13045,7 +13152,7 @@ void comp_main()
                                                 bool _43170 = (_43168 >> 31u) != 0u;
                                                 uint _43174 = min((_43170 ? 606783u : _43168), 999999u);
                                                 uint _43178 = min(((_43170 ? (_43168 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                                float2 _43185 = asfloat(uint2(heap_ByteAddressBuffer(_43174).Load<uint>(_43178 * 4 + 0), heap_ByteAddressBuffer(_43174).Load<uint>((_43178 + 1u) * 4 + 0)));
+                                                float2 _43185 = asfloat(heap_ByteAddressBuffer(_43174).Load2(_43178 * 4u));
                                                 float _43186 = _43185.x;
                                                 bool _43191 = _400 ? false : (_402 ? false : (_404 ? false : (_405 ? false : _28708)));
                                                 uint _43192 = _43191 ? 0u : asuint(_43146);
@@ -13273,6 +13380,10 @@ void comp_main()
                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                             rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                            _hc_site9_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site9_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site9_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site9_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site9_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site9_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                             while (rq.Proceed())
                                                             {
                                                                 // the walk's stop (console 0xfd2c): the lane leaves where 65535u > its count of passes fails
@@ -13534,6 +13645,10 @@ void comp_main()
                                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                             rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                            _hc_site10_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                            _hc_site10_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site10_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                            _hc_site10_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                            _hc_site10_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site10_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                             while (rq.Proceed())
                                                                             {
                                                                                 // the walk's stop (console 0x10dac): the lane leaves where 65535u > its count of passes fails
@@ -13827,6 +13942,10 @@ void comp_main()
                                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                         rq.TraceRayInline(scene1, _50775, 0xA0u, rq_ray);
+                                                                        _hc_site11_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site11_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site11_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site11_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site11_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site11_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                         while (rq.Proceed())
                                                                         {
                                                                             // the walk's stop (console 0x11d94): the lane leaves where 65535u > its count of passes fails
@@ -14197,7 +14316,7 @@ void comp_main()
                                                                                 uint _55131 = min(_55130, 999999u);
                                                                                 uint _55135 = min((min(_55130, 2097151u) << 2u), 2147483584u);
                                                                                 uint _55142 = min(asuint(asfloat(view_shifts.Load<uint>((_55135 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                                float2 _55149 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_55131)).Load<uint>(_55142 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_55131)).Load<uint>((_55142 + 1u) * 4 + 0)));
+                                                                                float2 _55149 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_55131)).Load2(_55142 * 4u));
                                                                                 uint _55156 = ((asuint(_55149.x) << 4u) & 2097136u) | 12u;
                                                                                 uint _55158 = (_54878 << 2u) + _55156;
                                                                                 uint _55163 = asuint(asfloat(view_shifts.Load<uint>((_55135 >> 2u) * 4 + 0)));
@@ -14207,7 +14326,7 @@ void comp_main()
                                                                                 uint _55180 = 12u + (32752u & (_55172 >> 17u));
                                                                                 uint _55181 = _55180 + _55179;
                                                                                 uint _55185 = min(((_55181 < _55179) ? _55180 : _55181), 2147483584u) >> 2u;
-                                                                                float2 _55192 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_55131)).Load<uint>(_55185 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_55131)).Load<uint>((_55185 + 1u) * 4 + 0)));
+                                                                                float2 _55192 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_55131)).Load2(_55185 * 4u));
                                                                                 uint _55205 = (_55156 + (asuint(_55149.y) << 2u)) + ((((asuint(_55192.x) << 2u) & 65536u) | (65535u & asuint(_55192.y))) << 1u);
                                                                                 uint _55207 = _55205 + (254u & (_55172 << 1u));
                                                                                 uint _55208 = 2147483644u & _55207;
@@ -14251,7 +14370,7 @@ void comp_main()
                                                                                 uint _54922 = _54657 + 28u;
                                                                                 uint _54923 = _54922 + _54920;
                                                                                 uint _54927 = min(((_54923 < _54920) ? _54922 : _54923), 2147483584u) >> 2u;
-                                                                                float2 _54934 = asfloat(uint2(heap_ByteAddressBuffer(_54911).Load<uint>(_54927 * 4 + 0), heap_ByteAddressBuffer(_54911).Load<uint>((_54927 + 1u) * 4 + 0)));
+                                                                                float2 _54934 = asfloat(heap_ByteAddressBuffer(_54911).Load2(_54927 * 4u));
                                                                                 uint _54936 = asuint(_54934.x);
                                                                                 uint _54938 = asuint(_54934.y);
                                                                                 uint _54944 = min(min(((_54831 << 5u) >> 5u), 606782u), 999999u);
@@ -15958,11 +16077,11 @@ void comp_main()
                             uint _58494 = _58491 ? (_58489 << 4u) : 0u;
                             uint _58495 = min((_58491 ? 606783u : _58489), 999999u);
                             uint _58499 = min((_58494 + 528u), 2147483584u) >> 2u;
-                            float4 _58512 = asfloat(uint4(heap_ByteAddressBuffer(_58495).Load<uint>(_58499 * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58499 + 1u) * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58499 + 2u) * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58499 + 3u) * 4 + 0)));
+                            float4 _58512 = asfloat(heap_ByteAddressBuffer(_58495).Load4(_58499 * 4u));
                             uint _58519 = min((_58494 + 544u), 2147483584u) >> 2u;
-                            float4 _58532 = asfloat(uint4(heap_ByteAddressBuffer(_58495).Load<uint>(_58519 * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58519 + 1u) * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58519 + 2u) * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58519 + 3u) * 4 + 0)));
+                            float4 _58532 = asfloat(heap_ByteAddressBuffer(_58495).Load4(_58519 * 4u));
                             uint _58539 = min((_58494 + 560u), 2147483584u) >> 2u;
-                            float4 _58552 = asfloat(uint4(heap_ByteAddressBuffer(_58495).Load<uint>(_58539 * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58539 + 1u) * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58539 + 2u) * 4 + 0), heap_ByteAddressBuffer(_58495).Load<uint>((_58539 + 3u) * 4 + 0)));
+                            float4 _58552 = asfloat(heap_ByteAddressBuffer(_58495).Load4(_58539 * 4u));
                             float _58557 = _58512.x * _58308;
                             float _58558 = _58532.x * _58308;
                             float _58559 = _58552.x * _58308;
@@ -17537,7 +17656,7 @@ void comp_main()
                         bool _60266 = (_60264 >> 31u) != 0u;
                         uint _60270 = min((_60266 ? 606783u : _60264), 999999u);
                         uint _60274 = min(((_60266 ? (_60264 << 4u) : 0u) + 176u), 2147483584u) >> 2u;
-                        float2 _60281 = asfloat(uint2(heap_ByteAddressBuffer(_60270).Load<uint>(_60274 * 4 + 0), heap_ByteAddressBuffer(_60270).Load<uint>((_60274 + 1u) * 4 + 0)));
+                        float2 _60281 = asfloat(heap_ByteAddressBuffer(_60270).Load2(_60274 * 4u));
                         float _60283 = _60281.y;
                         float _60284 = _60281.x - _60283;
                         float _60285 = asfloat(_58655);
@@ -17550,7 +17669,7 @@ void comp_main()
                             bool _60295 = (_60293 >> 31u) != 0u;
                             uint _60299 = min((_60295 ? 606783u : _60293), 999999u);
                             uint _60303 = min(((_60295 ? (_60293 << 4u) : 0u) + 192u), 2147483584u) >> 2u;
-                            float2 _60310 = asfloat(uint2(heap_ByteAddressBuffer(_60299).Load<uint>(_60303 * 4 + 0), heap_ByteAddressBuffer(_60299).Load<uint>((_60303 + 1u) * 4 + 0)));
+                            float2 _60310 = asfloat(heap_ByteAddressBuffer(_60299).Load2(_60303 * 4u));
                             float _60312 = _60310.y;
                             float _60313 = _60310.x - _60312;
                             float _60314 = _60285 * _60313;
@@ -17617,7 +17736,7 @@ void comp_main()
                             bool _60360 = (_60358 >> 31u) != 0u;
                             uint _60364 = min((_60360 ? 606783u : _60358), 999999u);
                             uint _60368 = min(((_60360 ? (_60358 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                            float2 _60375 = asfloat(uint2(heap_ByteAddressBuffer(_60364).Load<uint>(_60368 * 4 + 0), heap_ByteAddressBuffer(_60364).Load<uint>((_60368 + 1u) * 4 + 0)));
+                            float2 _60375 = asfloat(heap_ByteAddressBuffer(_60364).Load2(_60368 * 4u));
                             float _60376 = _60375.x;
                             uint _60378 = 7u & _60349;
                             bool _60380 = 5u != _60378;
@@ -17844,6 +17963,10 @@ void comp_main()
                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                         rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                        _hc_site12_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                        _hc_site12_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site12_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                        _hc_site12_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                        _hc_site12_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site12_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                         while (rq.Proceed())
                                         {
                                             // the walk's stop (console 0x1644c): the lane leaves where 65535u > its count of passes fails
@@ -18168,6 +18291,10 @@ void comp_main()
                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                         rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                        _hc_site13_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site13_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site13_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site13_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site13_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site13_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                         while (rq.Proceed())
                                                         {
                                                             // the walk's stop (console 0x1750c): the lane leaves where 65535u > its count of passes fails
@@ -18556,6 +18683,10 @@ void comp_main()
                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                     rq.TraceRayInline(scene1, _68108, 0xA0u, rq_ray);
+                                                    _hc_site14_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site14_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site14_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site14_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site14_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site14_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                     while (rq.Proceed())
                                                     {
                                                         // the walk's stop (console 0x1853c): the lane leaves where 65535u > its count of passes fails
@@ -19017,7 +19148,7 @@ void comp_main()
                                                             uint _72265 = min(_72264, 999999u);
                                                             uint _72269 = min((min(_72264, 2097151u) << 2u), 2147483584u);
                                                             uint _72276 = min(asuint(asfloat(view_shifts.Load<uint>((_72269 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                            float2 _72283 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_72265)).Load<uint>(_72276 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_72265)).Load<uint>((_72276 + 1u) * 4 + 0)));
+                                                            float2 _72283 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_72265)).Load2(_72276 * 4u));
                                                             uint _72290 = ((asuint(_72283.x) << 4u) & 2097136u) | 12u;
                                                             uint _72292 = (_72219 << 2u) + _72290;
                                                             uint _72297 = asuint(asfloat(view_shifts.Load<uint>((_72269 >> 2u) * 4 + 0)));
@@ -19027,7 +19158,7 @@ void comp_main()
                                                             uint _72314 = 12u + (32752u & (_72306 >> 17u));
                                                             uint _72315 = _72314 + _72313;
                                                             uint _72319 = min(((_72315 < _72313) ? _72314 : _72315), 2147483584u) >> 2u;
-                                                            float2 _72326 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_72265)).Load<uint>(_72319 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_72265)).Load<uint>((_72319 + 1u) * 4 + 0)));
+                                                            float2 _72326 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_72265)).Load2(_72319 * 4u));
                                                             uint _72339 = (_72290 + (asuint(_72283.y) << 2u)) + ((((asuint(_72326.x) << 2u) & 65536u) | (65535u & asuint(_72326.y))) << 1u);
                                                             uint _72341 = _72339 + (254u & (_72306 << 1u));
                                                             uint _72342 = 2147483644u & _72341;
@@ -19083,7 +19214,7 @@ void comp_main()
                                                         uint _72458 = _72062 + 28u;
                                                         uint _72459 = _72458 + _72456;
                                                         uint _72463 = min(((_72459 < _72456) ? _72458 : _72459), 2147483584u) >> 2u;
-                                                        float2 _72470 = asfloat(uint2(heap_ByteAddressBuffer(_72447).Load<uint>(_72463 * 4 + 0), heap_ByteAddressBuffer(_72447).Load<uint>((_72463 + 1u) * 4 + 0)));
+                                                        float2 _72470 = asfloat(heap_ByteAddressBuffer(_72447).Load2(_72463 * 4u));
                                                         uint _72472 = asuint(_72470.x);
                                                         uint _72474 = asuint(_72470.y);
                                                         uint _72480 = min(min(((_72217 << 5u) >> 5u), 606782u), 999999u);
@@ -19619,7 +19750,7 @@ void comp_main()
                                     bool _72752 = (_72750 >> 31u) != 0u;
                                     uint _72756 = min((_72752 ? 606783u : _72750), 999999u);
                                     uint _72760 = min(((_72752 ? (_72750 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                    float2 _72767 = asfloat(uint2(heap_ByteAddressBuffer(_72756).Load<uint>(_72760 * 4 + 0), heap_ByteAddressBuffer(_72756).Load<uint>((_72760 + 1u) * 4 + 0)));
+                                    float2 _72767 = asfloat(heap_ByteAddressBuffer(_72756).Load2(_72760 * 4u));
                                     float _72768 = _72767.x;
                                     uint _72770 = 7u & _72741;
                                     bool _72772 = 5u != _72770;
@@ -19841,6 +19972,10 @@ void comp_main()
                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                 rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                _hc_site15_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site15_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site15_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site15_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site15_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site15_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                 while (rq.Proceed())
                                                 {
                                                     // the walk's stop (console 0x1a284): the lane leaves where 65535u > its count of passes fails
@@ -20089,6 +20224,10 @@ void comp_main()
                                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                 rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                _hc_site16_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site16_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site16_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site16_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site16_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site16_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // the walk's stop (console 0x1b344): the lane leaves where 65535u > its count of passes fails
@@ -20368,6 +20507,10 @@ void comp_main()
                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                             rq.TraceRayInline(scene1, _80445, 0xA0u, rq_ray);
+                                                            _hc_site17_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site17_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site17_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site17_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site17_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site17_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                             while (rq.Proceed())
                                                             {
                                                                 // the walk's stop (console 0x1c374): the lane leaves where 65535u > its count of passes fails
@@ -20697,7 +20840,7 @@ void comp_main()
                                                                     uint _84556 = min(_84555, 999999u);
                                                                     uint _84560 = min((min(_84555, 2097151u) << 2u), 2147483584u);
                                                                     uint _84567 = min(asuint(asfloat(view_shifts.Load<uint>((_84560 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                    float2 _84574 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_84556)).Load<uint>(_84567 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_84556)).Load<uint>((_84567 + 1u) * 4 + 0)));
+                                                                    float2 _84574 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_84556)).Load2(_84567 * 4u));
                                                                     uint _84581 = ((asuint(_84574.x) << 4u) & 2097136u) | 12u;
                                                                     uint _84583 = (_84512 << 2u) + _84581;
                                                                     uint _84588 = asuint(asfloat(view_shifts.Load<uint>((_84560 >> 2u) * 4 + 0)));
@@ -20707,7 +20850,7 @@ void comp_main()
                                                                     uint _84605 = 12u + (32752u & (_84597 >> 17u));
                                                                     uint _84606 = _84605 + _84604;
                                                                     uint _84610 = min(((_84606 < _84604) ? _84605 : _84606), 2147483584u) >> 2u;
-                                                                    float2 _84617 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_84556)).Load<uint>(_84610 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_84556)).Load<uint>((_84610 + 1u) * 4 + 0)));
+                                                                    float2 _84617 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_84556)).Load2(_84610 * 4u));
                                                                     uint _84630 = (_84581 + (asuint(_84574.y) << 2u)) + ((((asuint(_84617.x) << 2u) & 65536u) | (65535u & asuint(_84617.y))) << 1u);
                                                                     uint _84632 = _84630 + (254u & (_84597 << 1u));
                                                                     uint _84633 = 2147483644u & _84632;
@@ -20763,7 +20906,7 @@ void comp_main()
                                                                 uint _84749 = _84359 + 28u;
                                                                 uint _84750 = _84749 + _84747;
                                                                 uint _84754 = min(((_84750 < _84747) ? _84749 : _84750), 2147483584u) >> 2u;
-                                                                float2 _84761 = asfloat(uint2(heap_ByteAddressBuffer(_84738).Load<uint>(_84754 * 4 + 0), heap_ByteAddressBuffer(_84738).Load<uint>((_84754 + 1u) * 4 + 0)));
+                                                                float2 _84761 = asfloat(heap_ByteAddressBuffer(_84738).Load2(_84754 * 4u));
                                                                 uint _84763 = asuint(_84761.x);
                                                                 uint _84765 = asuint(_84761.y);
                                                                 uint _84771 = min(min(((_84511 << 5u) >> 5u), 606782u), 999999u);
@@ -21237,11 +21380,11 @@ void comp_main()
                                         uint _85655 = _85652 ? (_85650 << 4u) : 0u;
                                         uint _85656 = min((_85652 ? 606783u : _85650), 999999u);
                                         uint _85660 = min((_85655 + 528u), 2147483584u) >> 2u;
-                                        float4 _85673 = asfloat(uint4(heap_ByteAddressBuffer(_85656).Load<uint>(_85660 * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85660 + 1u) * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85660 + 2u) * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85660 + 3u) * 4 + 0)));
+                                        float4 _85673 = asfloat(heap_ByteAddressBuffer(_85656).Load4(_85660 * 4u));
                                         uint _85680 = min((_85655 + 544u), 2147483584u) >> 2u;
-                                        float4 _85693 = asfloat(uint4(heap_ByteAddressBuffer(_85656).Load<uint>(_85680 * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85680 + 1u) * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85680 + 2u) * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85680 + 3u) * 4 + 0)));
+                                        float4 _85693 = asfloat(heap_ByteAddressBuffer(_85656).Load4(_85680 * 4u));
                                         uint _85700 = min((_85655 + 560u), 2147483584u) >> 2u;
-                                        float4 _85713 = asfloat(uint4(heap_ByteAddressBuffer(_85656).Load<uint>(_85700 * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85700 + 1u) * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85700 + 2u) * 4 + 0), heap_ByteAddressBuffer(_85656).Load<uint>((_85700 + 3u) * 4 + 0)));
+                                        float4 _85713 = asfloat(heap_ByteAddressBuffer(_85656).Load4(_85700 * 4u));
                                         float _85718 = _85673.x * _85482;
                                         float _85719 = _85693.x * _85482;
                                         float _85720 = _85713.x * _85482;
@@ -22899,7 +23042,7 @@ void comp_main()
                                         bool _87388 = (_87386 >> 31u) != 0u;
                                         uint _87392 = min((_87388 ? 606783u : _87386), 999999u);
                                         uint _87396 = min(((_87388 ? (_87386 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                        float2 _87403 = asfloat(uint2(heap_ByteAddressBuffer(_87392).Load<uint>(_87396 * 4 + 0), heap_ByteAddressBuffer(_87392).Load<uint>((_87396 + 1u) * 4 + 0)));
+                                        float2 _87403 = asfloat(heap_ByteAddressBuffer(_87392).Load2(_87396 * 4u));
                                         float _87404 = _87403.x;
                                         bool _87409 = _400 ? false : (_402 ? false : (_404 ? false : (_405 ? false : _85443)));
                                         uint _87410 = _87409 ? 0u : asuint(_87365);
@@ -23148,6 +23291,10 @@ void comp_main()
                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                     rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                    _hc_site18_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site18_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site18_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site18_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site18_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site18_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                     while (rq.Proceed())
                                                     {
                                                         // the walk's stop (console 0x1f634): the lane leaves where 65535u > its count of passes fails
@@ -23507,6 +23654,10 @@ void comp_main()
                                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                     rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                    _hc_site19_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site19_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site19_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site19_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site19_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site19_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                     while (rq.Proceed())
                                                                     {
                                                                         // the walk's stop (console 0x206bc): the lane leaves where 65535u > its count of passes fails
@@ -23940,6 +24091,10 @@ void comp_main()
                                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                 rq.TraceRayInline(scene1, _95131, 0xA0u, rq_ray);
+                                                                _hc_site20_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site20_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site20_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site20_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site20_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site20_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // the walk's stop (console 0x216ac): the lane leaves where 65535u > its count of passes fails
@@ -24459,7 +24614,7 @@ void comp_main()
                                                                         uint _99257 = min(_99256, 999999u);
                                                                         uint _99261 = min((min(_99256, 2097151u) << 2u), 2147483584u);
                                                                         uint _99268 = min(asuint(asfloat(view_shifts.Load<uint>((_99261 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                        float2 _99275 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_99257)).Load<uint>(_99268 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_99257)).Load<uint>((_99268 + 1u) * 4 + 0)));
+                                                                        float2 _99275 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_99257)).Load2(_99268 * 4u));
                                                                         uint _99282 = ((asuint(_99275.x) << 4u) & 2097136u) | 12u;
                                                                         uint _99284 = (_99212 << 2u) + _99282;
                                                                         uint _99289 = asuint(asfloat(view_shifts.Load<uint>((_99261 >> 2u) * 4 + 0)));
@@ -24469,7 +24624,7 @@ void comp_main()
                                                                         uint _99306 = 12u + (32752u & (_99298 >> 17u));
                                                                         uint _99307 = _99306 + _99305;
                                                                         uint _99311 = min(((_99307 < _99305) ? _99306 : _99307), 2147483584u) >> 2u;
-                                                                        float2 _99318 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_99257)).Load<uint>(_99311 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_99257)).Load<uint>((_99311 + 1u) * 4 + 0)));
+                                                                        float2 _99318 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_99257)).Load2(_99311 * 4u));
                                                                         uint _99331 = (_99282 + (asuint(_99275.y) << 2u)) + ((((asuint(_99318.x) << 2u) & 65536u) | (65535u & asuint(_99318.y))) << 1u);
                                                                         uint _99333 = _99331 + (254u & (_99298 << 1u));
                                                                         uint _99334 = 2147483644u & _99333;
@@ -24522,7 +24677,7 @@ void comp_main()
                                                                     uint _99449 = _99034 + 28u;
                                                                     uint _99450 = _99449 + _99447;
                                                                     uint _99454 = min(((_99450 < _99447) ? _99449 : _99450), 2147483584u) >> 2u;
-                                                                    float2 _99461 = asfloat(uint2(heap_ByteAddressBuffer(_99438).Load<uint>(_99454 * 4 + 0), heap_ByteAddressBuffer(_99438).Load<uint>((_99454 + 1u) * 4 + 0)));
+                                                                    float2 _99461 = asfloat(heap_ByteAddressBuffer(_99438).Load2(_99454 * 4u));
                                                                     uint _99463 = asuint(_99461.x);
                                                                     uint _99465 = asuint(_99461.y);
                                                                     uint _99471 = min(min(((_99210 << 5u) >> 5u), 606782u), 999999u);
@@ -25140,7 +25295,7 @@ void comp_main()
                                                 bool _99801 = (_99799 >> 31u) != 0u;
                                                 uint _99805 = min((_99801 ? 606783u : _99799), 999999u);
                                                 uint _99809 = min(((_99801 ? (_99799 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                                float2 _99816 = asfloat(uint2(heap_ByteAddressBuffer(_99805).Load<uint>(_99809 * 4 + 0), heap_ByteAddressBuffer(_99805).Load<uint>((_99809 + 1u) * 4 + 0)));
+                                                float2 _99816 = asfloat(heap_ByteAddressBuffer(_99805).Load2(_99809 * 4u));
                                                 float _99817 = _99816.x;
                                                 bool _99822 = _400 ? false : (_402 ? false : (_404 ? false : (_405 ? false : _85443)));
                                                 uint _99823 = _99822 ? 0u : asuint(_99777);
@@ -25366,6 +25521,10 @@ void comp_main()
                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                             rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                            _hc_site21_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site21_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site21_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site21_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site21_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site21_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                             while (rq.Proceed())
                                                             {
                                                                 // the walk's stop (console 0x2335c): the lane leaves where 65535u > its count of passes fails
@@ -25610,6 +25769,10 @@ void comp_main()
                                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                             rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                            _hc_site22_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                            _hc_site22_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site22_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                            _hc_site22_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                            _hc_site22_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site22_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                             while (rq.Proceed())
                                                                             {
                                                                                 // the walk's stop (console 0x243dc): the lane leaves where 65535u > its count of passes fails
@@ -25874,6 +26037,10 @@ void comp_main()
                                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                         rq.TraceRayInline(scene1, _107364, 0xA0u, rq_ray);
+                                                                        _hc_site23_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site23_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site23_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site23_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site23_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site23_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                         while (rq.Proceed())
                                                                         {
                                                                             // the walk's stop (console 0x253c4): the lane leaves where 65535u > its count of passes fails
@@ -26201,7 +26368,7 @@ void comp_main()
                                                                                 uint _111419 = min(_111418, 999999u);
                                                                                 uint _111423 = min((min(_111418, 2097151u) << 2u), 2147483584u);
                                                                                 uint _111430 = min(asuint(asfloat(view_shifts.Load<uint>((_111423 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                                float2 _111437 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_111419)).Load<uint>(_111430 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_111419)).Load<uint>((_111430 + 1u) * 4 + 0)));
+                                                                                float2 _111437 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_111419)).Load2(_111430 * 4u));
                                                                                 uint _111444 = ((asuint(_111437.x) << 4u) & 2097136u) | 12u;
                                                                                 uint _111446 = (_111375 << 2u) + _111444;
                                                                                 uint _111451 = asuint(asfloat(view_shifts.Load<uint>((_111423 >> 2u) * 4 + 0)));
@@ -26211,7 +26378,7 @@ void comp_main()
                                                                                 uint _111468 = 12u + (32752u & (_111460 >> 17u));
                                                                                 uint _111469 = _111468 + _111467;
                                                                                 uint _111473 = min(((_111469 < _111467) ? _111468 : _111469), 2147483584u) >> 2u;
-                                                                                float2 _111480 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_111419)).Load<uint>(_111473 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_111419)).Load<uint>((_111473 + 1u) * 4 + 0)));
+                                                                                float2 _111480 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_111419)).Load2(_111473 * 4u));
                                                                                 uint _111493 = (_111444 + (asuint(_111437.y) << 2u)) + ((((asuint(_111480.x) << 2u) & 65536u) | (65535u & asuint(_111480.y))) << 1u);
                                                                                 uint _111495 = _111493 + (254u & (_111460 << 1u));
                                                                                 uint _111496 = 2147483644u & _111495;
@@ -26264,7 +26431,7 @@ void comp_main()
                                                                             uint _111611 = _111200 + 28u;
                                                                             uint _111612 = _111611 + _111609;
                                                                             uint _111616 = min(((_111612 < _111609) ? _111611 : _111612), 2147483584u) >> 2u;
-                                                                            float2 _111623 = asfloat(uint2(heap_ByteAddressBuffer(_111600).Load<uint>(_111616 * 4 + 0), heap_ByteAddressBuffer(_111600).Load<uint>((_111616 + 1u) * 4 + 0)));
+                                                                            float2 _111623 = asfloat(heap_ByteAddressBuffer(_111600).Load2(_111616 * 4u));
                                                                             uint _111625 = asuint(_111623.x);
                                                                             uint _111627 = asuint(_111623.y);
                                                                             uint _111633 = min(min(((_111374 << 5u) >> 5u), 606782u), 999999u);
@@ -27776,11 +27943,11 @@ void comp_main()
                         uint _114981 = _114978 ? (_114976 << 4u) : 0u;
                         uint _114982 = min((_114978 ? 606783u : _114976), 999999u);
                         uint _114986 = min((_114981 + 528u), 2147483584u) >> 2u;
-                        float4 _114999 = asfloat(uint4(heap_ByteAddressBuffer(_114982).Load<uint>(_114986 * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_114986 + 1u) * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_114986 + 2u) * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_114986 + 3u) * 4 + 0)));
+                        float4 _114999 = asfloat(heap_ByteAddressBuffer(_114982).Load4(_114986 * 4u));
                         uint _115006 = min((_114981 + 544u), 2147483584u) >> 2u;
-                        float4 _115019 = asfloat(uint4(heap_ByteAddressBuffer(_114982).Load<uint>(_115006 * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_115006 + 1u) * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_115006 + 2u) * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_115006 + 3u) * 4 + 0)));
+                        float4 _115019 = asfloat(heap_ByteAddressBuffer(_114982).Load4(_115006 * 4u));
                         uint _115026 = min((_114981 + 560u), 2147483584u) >> 2u;
-                        float4 _115039 = asfloat(uint4(heap_ByteAddressBuffer(_114982).Load<uint>(_115026 * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_115026 + 1u) * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_115026 + 2u) * 4 + 0), heap_ByteAddressBuffer(_114982).Load<uint>((_115026 + 3u) * 4 + 0)));
+                        float4 _115039 = asfloat(heap_ByteAddressBuffer(_114982).Load4(_115026 * 4u));
                         float _115044 = _114999.x * _114763;
                         float _115045 = _115019.x * _114763;
                         float _115046 = _115039.x * _114763;
@@ -29349,7 +29516,7 @@ void comp_main()
                     bool _116753 = (_116751 >> 31u) != 0u;
                     uint _116757 = min((_116753 ? 606783u : _116751), 999999u);
                     uint _116761 = min(((_116753 ? (_116751 << 4u) : 0u) + 176u), 2147483584u) >> 2u;
-                    float2 _116768 = asfloat(uint2(heap_ByteAddressBuffer(_116757).Load<uint>(_116761 * 4 + 0), heap_ByteAddressBuffer(_116757).Load<uint>((_116761 + 1u) * 4 + 0)));
+                    float2 _116768 = asfloat(heap_ByteAddressBuffer(_116757).Load2(_116761 * 4u));
                     float _116770 = _116768.y;
                     float _116771 = _116768.x - _116770;
                     float _116772 = asfloat(_115143);
@@ -29362,7 +29529,7 @@ void comp_main()
                         bool _116782 = (_116780 >> 31u) != 0u;
                         uint _116786 = min((_116782 ? 606783u : _116780), 999999u);
                         uint _116790 = min(((_116782 ? (_116780 << 4u) : 0u) + 192u), 2147483584u) >> 2u;
-                        float2 _116797 = asfloat(uint2(heap_ByteAddressBuffer(_116786).Load<uint>(_116790 * 4 + 0), heap_ByteAddressBuffer(_116786).Load<uint>((_116790 + 1u) * 4 + 0)));
+                        float2 _116797 = asfloat(heap_ByteAddressBuffer(_116786).Load2(_116790 * 4u));
                         float _116799 = _116797.y;
                         float _116800 = _116797.x - _116799;
                         float _116801 = _116772 * _116800;
@@ -29428,7 +29595,7 @@ void comp_main()
                         bool _116847 = (_116845 >> 31u) != 0u;
                         uint _116851 = min((_116847 ? 606783u : _116845), 999999u);
                         uint _116855 = min(((_116847 ? (_116845 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                        float2 _116862 = asfloat(uint2(heap_ByteAddressBuffer(_116851).Load<uint>(_116855 * 4 + 0), heap_ByteAddressBuffer(_116851).Load<uint>((_116855 + 1u) * 4 + 0)));
+                        float2 _116862 = asfloat(heap_ByteAddressBuffer(_116851).Load2(_116855 * 4u));
                         float _116863 = _116862.x;
                         uint _116865 = 7u & _116836;
                         bool _116867 = 5u != _116865;
@@ -29654,6 +29821,10 @@ void comp_main()
                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                     rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                    _hc_site24_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                    _hc_site24_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site24_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                    _hc_site24_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                    _hc_site24_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site24_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                     while (rq.Proceed())
                                     {
                                         // the walk's stop (console 0x299dc): the lane leaves where 65535u > its count of passes fails
@@ -29969,6 +30140,10 @@ void comp_main()
                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                     rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                    _hc_site25_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site25_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site25_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site25_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                    _hc_site25_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site25_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                     while (rq.Proceed())
                                                     {
                                                         // the walk's stop (console 0x2aa9c): the lane leaves where 65535u > its count of passes fails
@@ -30342,6 +30517,10 @@ void comp_main()
                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                 rq.TraceRayInline(scene1, _124585, 0xA0u, rq_ray);
+                                                _hc_site26_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site26_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site26_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site26_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site26_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site26_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                 while (rq.Proceed())
                                                 {
                                                     // the walk's stop (console 0x2bacc): the lane leaves where 65535u > its count of passes fails
@@ -30813,7 +30992,7 @@ void comp_main()
                                                         uint _128735 = min(_128734, 999999u);
                                                         uint _128739 = min((min(_128734, 2097151u) << 2u), 2147483584u);
                                                         uint _128746 = min(asuint(asfloat(view_shifts.Load<uint>((_128739 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                        float2 _128753 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_128735)).Load<uint>(_128746 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_128735)).Load<uint>((_128746 + 1u) * 4 + 0)));
+                                                        float2 _128753 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_128735)).Load2(_128746 * 4u));
                                                         uint _128760 = ((asuint(_128753.x) << 4u) & 2097136u) | 12u;
                                                         uint _128762 = (_128688 << 2u) + _128760;
                                                         uint _128767 = asuint(asfloat(view_shifts.Load<uint>((_128739 >> 2u) * 4 + 0)));
@@ -30823,7 +31002,7 @@ void comp_main()
                                                         uint _128784 = 12u + (32752u & (_128776 >> 17u));
                                                         uint _128785 = _128784 + _128783;
                                                         uint _128789 = min(((_128785 < _128783) ? _128784 : _128785), 2147483584u) >> 2u;
-                                                        float2 _128796 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_128735)).Load<uint>(_128789 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_128735)).Load<uint>((_128789 + 1u) * 4 + 0)));
+                                                        float2 _128796 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_128735)).Load2(_128789 * 4u));
                                                         uint _128809 = (_128760 + (asuint(_128753.y) << 2u)) + ((((asuint(_128796.x) << 2u) & 65536u) | (65535u & asuint(_128796.y))) << 1u);
                                                         uint _128811 = _128809 + (254u & (_128776 << 1u));
                                                         uint _128812 = 2147483644u & _128811;
@@ -30879,7 +31058,7 @@ void comp_main()
                                                     uint _128928 = _128531 + 28u;
                                                     uint _128929 = _128928 + _128926;
                                                     uint _128933 = min(((_128929 < _128926) ? _128928 : _128929), 2147483584u) >> 2u;
-                                                    float2 _128940 = asfloat(uint2(heap_ByteAddressBuffer(_128917).Load<uint>(_128933 * 4 + 0), heap_ByteAddressBuffer(_128917).Load<uint>((_128933 + 1u) * 4 + 0)));
+                                                    float2 _128940 = asfloat(heap_ByteAddressBuffer(_128917).Load2(_128933 * 4u));
                                                     uint _128942 = asuint(_128940.x);
                                                     uint _128944 = asuint(_128940.y);
                                                     uint _128950 = min(min(((_128686 << 5u) >> 5u), 606782u), 999999u);
@@ -31412,7 +31591,7 @@ void comp_main()
                                 bool _129228 = (_129226 >> 31u) != 0u;
                                 uint _129232 = min((_129228 ? 606783u : _129226), 999999u);
                                 uint _129236 = min(((_129228 ? (_129226 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                float2 _129243 = asfloat(uint2(heap_ByteAddressBuffer(_129232).Load<uint>(_129236 * 4 + 0), heap_ByteAddressBuffer(_129232).Load<uint>((_129236 + 1u) * 4 + 0)));
+                                float2 _129243 = asfloat(heap_ByteAddressBuffer(_129232).Load2(_129236 * 4u));
                                 float _129244 = _129243.x;
                                 uint _129246 = 7u & _129217;
                                 bool _129248 = 5u != _129246;
@@ -31632,6 +31811,10 @@ void comp_main()
                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                             rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                            _hc_site27_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                            _hc_site27_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site27_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                            _hc_site27_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                            _hc_site27_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site27_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                             while (rq.Proceed())
                                             {
                                                 // the walk's stop (console 0x2d804): the lane leaves where 65535u > its count of passes fails
@@ -31864,6 +32047,10 @@ void comp_main()
                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                             rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                            _hc_site28_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site28_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site28_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site28_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site28_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site28_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                             while (rq.Proceed())
                                                             {
                                                                 // the walk's stop (console 0x2e8c4): the lane leaves where 65535u > its count of passes fails
@@ -32117,6 +32304,10 @@ void comp_main()
                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                         rq.TraceRayInline(scene1, _136894, 0xA0u, rq_ray);
+                                                        _hc_site29_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site29_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site29_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site29_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site29_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site29_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                         while (rq.Proceed())
                                                         {
                                                             // the walk's stop (console 0x2f8f4): the lane leaves where 65535u > its count of passes fails
@@ -32435,7 +32626,7 @@ void comp_main()
                                                                 uint _140987 = min(_140986, 999999u);
                                                                 uint _140991 = min((min(_140986, 2097151u) << 2u), 2147483584u);
                                                                 uint _140998 = min(asuint(asfloat(view_shifts.Load<uint>((_140991 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                float2 _141005 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_140987)).Load<uint>(_140998 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_140987)).Load<uint>((_140998 + 1u) * 4 + 0)));
+                                                                float2 _141005 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_140987)).Load2(_140998 * 4u));
                                                                 uint _141012 = ((asuint(_141005.x) << 4u) & 2097136u) | 12u;
                                                                 uint _141014 = (_140942 << 2u) + _141012;
                                                                 uint _141019 = asuint(asfloat(view_shifts.Load<uint>((_140991 >> 2u) * 4 + 0)));
@@ -32445,7 +32636,7 @@ void comp_main()
                                                                 uint _141036 = 12u + (32752u & (_141028 >> 17u));
                                                                 uint _141037 = _141036 + _141035;
                                                                 uint _141041 = min(((_141037 < _141035) ? _141036 : _141037), 2147483584u) >> 2u;
-                                                                float2 _141048 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_140987)).Load<uint>(_141041 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_140987)).Load<uint>((_141041 + 1u) * 4 + 0)));
+                                                                float2 _141048 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_140987)).Load2(_141041 * 4u));
                                                                 uint _141061 = (_141012 + (asuint(_141005.y) << 2u)) + ((((asuint(_141048.x) << 2u) & 65536u) | (65535u & asuint(_141048.y))) << 1u);
                                                                 uint _141063 = _141061 + (254u & (_141028 << 1u));
                                                                 uint _141064 = 2147483644u & _141063;
@@ -32501,7 +32692,7 @@ void comp_main()
                                                             uint _141180 = _140790 + 28u;
                                                             uint _141181 = _141180 + _141178;
                                                             uint _141185 = min(((_141181 < _141178) ? _141180 : _141181), 2147483584u) >> 2u;
-                                                            float2 _141192 = asfloat(uint2(heap_ByteAddressBuffer(_141169).Load<uint>(_141185 * 4 + 0), heap_ByteAddressBuffer(_141169).Load<uint>((_141185 + 1u) * 4 + 0)));
+                                                            float2 _141192 = asfloat(heap_ByteAddressBuffer(_141169).Load2(_141185 * 4u));
                                                             uint _141194 = asuint(_141192.x);
                                                             uint _141196 = asuint(_141192.y);
                                                             uint _141202 = min(min(((_140941 << 5u) >> 5u), 606782u), 999999u);
@@ -32946,11 +33137,11 @@ void comp_main()
                                     uint _142084 = _142081 ? (_142079 << 4u) : 0u;
                                     uint _142085 = min((_142081 ? 606783u : _142079), 999999u);
                                     uint _142089 = min((_142084 + 528u), 2147483584u) >> 2u;
-                                    float4 _142102 = asfloat(uint4(heap_ByteAddressBuffer(_142085).Load<uint>(_142089 * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142089 + 1u) * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142089 + 2u) * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142089 + 3u) * 4 + 0)));
+                                    float4 _142102 = asfloat(heap_ByteAddressBuffer(_142085).Load4(_142089 * 4u));
                                     uint _142109 = min((_142084 + 544u), 2147483584u) >> 2u;
-                                    float4 _142122 = asfloat(uint4(heap_ByteAddressBuffer(_142085).Load<uint>(_142109 * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142109 + 1u) * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142109 + 2u) * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142109 + 3u) * 4 + 0)));
+                                    float4 _142122 = asfloat(heap_ByteAddressBuffer(_142085).Load4(_142109 * 4u));
                                     uint _142129 = min((_142084 + 560u), 2147483584u) >> 2u;
-                                    float4 _142142 = asfloat(uint4(heap_ByteAddressBuffer(_142085).Load<uint>(_142129 * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142129 + 1u) * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142129 + 2u) * 4 + 0), heap_ByteAddressBuffer(_142085).Load<uint>((_142129 + 3u) * 4 + 0)));
+                                    float4 _142142 = asfloat(heap_ByteAddressBuffer(_142085).Load4(_142129 * 4u));
                                     float _142147 = _142102.x * _141911;
                                     float _142148 = _142122.x * _141911;
                                     float _142149 = _142142.x * _141911;
@@ -34578,7 +34769,7 @@ void comp_main()
                                     bool _143807 = (_143805 >> 31u) != 0u;
                                     uint _143811 = min((_143807 ? 606783u : _143805), 999999u);
                                     uint _143815 = min(((_143807 ? (_143805 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                    float2 _143822 = asfloat(uint2(heap_ByteAddressBuffer(_143811).Load<uint>(_143815 * 4 + 0), heap_ByteAddressBuffer(_143811).Load<uint>((_143815 + 1u) * 4 + 0)));
+                                    float2 _143822 = asfloat(heap_ByteAddressBuffer(_143811).Load2(_143815 * 4u));
                                     float _143823 = _143822.x;
                                     bool _143828 = _400 ? false : (_402 ? false : (_404 ? false : (_405 ? false : _141871)));
                                     uint _143829 = _143828 ? 0u : asuint(_143784);
@@ -34823,6 +35014,10 @@ void comp_main()
                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                 rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                _hc_site30_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site30_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site30_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site30_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                _hc_site30_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site30_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                 while (rq.Proceed())
                                                 {
                                                     // the walk's stop (console 0x32b84): the lane leaves where 65535u > its count of passes fails
@@ -35166,6 +35361,10 @@ void comp_main()
                                                                 RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                 rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                _hc_site31_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site31_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site31_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site31_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                _hc_site31_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site31_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // the walk's stop (console 0x33c04): the lane leaves where 65535u > its count of passes fails
@@ -35573,6 +35772,10 @@ void comp_main()
                                                             RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                             RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                             rq.TraceRayInline(scene1, _151330, 0xA0u, rq_ray);
+                                                            _hc_site32_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site32_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site32_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site32_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                            _hc_site32_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site32_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                             while (rq.Proceed())
                                                             {
                                                                 // the walk's stop (console 0x34bf4): the lane leaves where 65535u > its count of passes fails
@@ -36089,7 +36292,7 @@ void comp_main()
                                                                     uint _155438 = min(_155437, 999999u);
                                                                     uint _155442 = min((min(_155437, 2097151u) << 2u), 2147483584u);
                                                                     uint _155449 = min(asuint(asfloat(view_shifts.Load<uint>((_155442 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                    float2 _155456 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_155438)).Load<uint>(_155449 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_155438)).Load<uint>((_155449 + 1u) * 4 + 0)));
+                                                                    float2 _155456 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_155438)).Load2(_155449 * 4u));
                                                                     uint _155463 = ((asuint(_155456.x) << 4u) & 2097136u) | 12u;
                                                                     uint _155465 = (_155393 << 2u) + _155463;
                                                                     uint _155470 = asuint(asfloat(view_shifts.Load<uint>((_155442 >> 2u) * 4 + 0)));
@@ -36099,7 +36302,7 @@ void comp_main()
                                                                     uint _155487 = 12u + (32752u & (_155479 >> 17u));
                                                                     uint _155488 = _155487 + _155486;
                                                                     uint _155492 = min(((_155488 < _155486) ? _155487 : _155488), 2147483584u) >> 2u;
-                                                                    float2 _155499 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_155438)).Load<uint>(_155492 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_155438)).Load<uint>((_155492 + 1u) * 4 + 0)));
+                                                                    float2 _155499 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_155438)).Load2(_155492 * 4u));
                                                                     uint _155512 = (_155463 + (asuint(_155456.y) << 2u)) + ((((asuint(_155499.x) << 2u) & 65536u) | (65535u & asuint(_155499.y))) << 1u);
                                                                     uint _155514 = _155512 + (254u & (_155479 << 1u));
                                                                     uint _155515 = 2147483644u & _155514;
@@ -36152,7 +36355,7 @@ void comp_main()
                                                                 uint _155630 = _155216 + 28u;
                                                                 uint _155631 = _155630 + _155628;
                                                                 uint _155635 = min(((_155631 < _155628) ? _155630 : _155631), 2147483584u) >> 2u;
-                                                                float2 _155642 = asfloat(uint2(heap_ByteAddressBuffer(_155619).Load<uint>(_155635 * 4 + 0), heap_ByteAddressBuffer(_155619).Load<uint>((_155635 + 1u) * 4 + 0)));
+                                                                float2 _155642 = asfloat(heap_ByteAddressBuffer(_155619).Load2(_155635 * 4u));
                                                                 uint _155644 = asuint(_155642.x);
                                                                 uint _155646 = asuint(_155642.y);
                                                                 uint _155652 = min(min(((_155391 << 5u) >> 5u), 606782u), 999999u);
@@ -36752,7 +36955,7 @@ void comp_main()
                                             bool _155984 = (_155982 >> 31u) != 0u;
                                             uint _155988 = min((_155984 ? 606783u : _155982), 999999u);
                                             uint _155992 = min(((_155984 ? (_155982 << 4u) : 0u) + 256u), 2147483584u) >> 2u;
-                                            float2 _155999 = asfloat(uint2(heap_ByteAddressBuffer(_155988).Load<uint>(_155992 * 4 + 0), heap_ByteAddressBuffer(_155988).Load<uint>((_155992 + 1u) * 4 + 0)));
+                                            float2 _155999 = asfloat(heap_ByteAddressBuffer(_155988).Load2(_155992 * 4u));
                                             float _156000 = _155999.x;
                                             bool _156005 = _400 ? false : (_402 ? false : (_404 ? false : (_405 ? false : _141871)));
                                             uint _156006 = _156005 ? 0u : asuint(_155960);
@@ -36975,6 +37178,10 @@ void comp_main()
                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                         rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                        _hc_site33_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site33_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site33_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site33_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                        _hc_site33_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site33_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                         while (rq.Proceed())
                                                         {
                                                             // the walk's stop (console 0x3687c): the lane leaves where 65535u > its count of passes fails
@@ -37203,6 +37410,10 @@ void comp_main()
                                                                         RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                         RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                         rq.TraceRayInline(scene0, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0xE5u, rq_ray);
+                                                                        _hc_site34_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site34_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site34_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site34_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                        _hc_site34_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site34_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                         while (rq.Proceed())
                                                                         {
                                                                             // the walk's stop (console 0x378fc): the lane leaves where 65535u > its count of passes fails
@@ -37441,6 +37652,10 @@ void comp_main()
                                                                     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                     RayDesc rq_ray = { rq_origin, rq_tmin, rq_direction, rq_tmax };
                                                                     rq.TraceRayInline(scene1, _163384, 0xA0u, rq_ray);
+                                                                    _hc_site35_commits_s1 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 32u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site35_commits_sh1 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site35_commits_s1, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site35_commits_s2 = asuint(asfloat(table_lists.Load<uint>((min((((_142 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
+                                                                    _hc_site35_commits_sh2 = asuint(asfloat(view_shifts.Load<uint>((min((min(_hc_site35_commits_s2, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
                                                                     while (rq.Proceed())
                                                                     {
                                                                         // the walk's stop (console 0x388e4): the lane leaves where 65535u > its count of passes fails
@@ -37756,7 +37971,7 @@ void comp_main()
                                                                             uint _167423 = min(_167422, 999999u);
                                                                             uint _167427 = min((min(_167422, 2097151u) << 2u), 2147483584u);
                                                                             uint _167434 = min(asuint(asfloat(view_shifts.Load<uint>((_167427 >> 2u) * 4 + 0))), 2147483584u) >> 2u;
-                                                                            float2 _167441 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_167423)).Load<uint>(_167434 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_167423)).Load<uint>((_167434 + 1u) * 4 + 0)));
+                                                                            float2 _167441 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_167423)).Load2(_167434 * 4u));
                                                                             uint _167448 = ((asuint(_167441.x) << 4u) & 2097136u) | 12u;
                                                                             uint _167450 = (_167379 << 2u) + _167448;
                                                                             uint _167455 = asuint(asfloat(view_shifts.Load<uint>((_167427 >> 2u) * 4 + 0)));
@@ -37766,7 +37981,7 @@ void comp_main()
                                                                             uint _167472 = 12u + (32752u & (_167464 >> 17u));
                                                                             uint _167473 = _167472 + _167471;
                                                                             uint _167477 = min(((_167473 < _167471) ? _167472 : _167473), 2147483584u) >> 2u;
-                                                                            float2 _167484 = asfloat(uint2(heap_ByteAddressBuffer(NonUniformResourceIndex(_167423)).Load<uint>(_167477 * 4 + 0), heap_ByteAddressBuffer(NonUniformResourceIndex(_167423)).Load<uint>((_167477 + 1u) * 4 + 0)));
+                                                                            float2 _167484 = asfloat(heap_ByteAddressBuffer(NonUniformResourceIndex(_167423)).Load2(_167477 * 4u));
                                                                             uint _167497 = (_167448 + (asuint(_167441.y) << 2u)) + ((((asuint(_167484.x) << 2u) & 65536u) | (65535u & asuint(_167484.y))) << 1u);
                                                                             uint _167499 = _167497 + (254u & (_167464 << 1u));
                                                                             uint _167500 = 2147483644u & _167499;
@@ -37819,7 +38034,7 @@ void comp_main()
                                                                         uint _167615 = _167204 + 28u;
                                                                         uint _167616 = _167615 + _167613;
                                                                         uint _167620 = min(((_167616 < _167613) ? _167615 : _167616), 2147483584u) >> 2u;
-                                                                        float2 _167627 = asfloat(uint2(heap_ByteAddressBuffer(_167604).Load<uint>(_167620 * 4 + 0), heap_ByteAddressBuffer(_167604).Load<uint>((_167620 + 1u) * 4 + 0)));
+                                                                        float2 _167627 = asfloat(heap_ByteAddressBuffer(_167604).Load2(_167620 * 4u));
                                                                         uint _167629 = asuint(_167627.x);
                                                                         uint _167631 = asuint(_167627.y);
                                                                         uint _167637 = min(min(((_167378 << 5u) >> 5u), 606782u), 999999u);

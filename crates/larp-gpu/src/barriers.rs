@@ -131,14 +131,47 @@ const LAYOUT_DIRECT_GENERIC_READ: u32 = 19;
 const LAYOUT_DISPLAYED: u32 = 31;
 
 /// The sync bits the title's sync mapping gives (`gctx_state_code_to_barrier_sync`
-/// 0x144E3A780; the title's global barrier ORs pending ones): ALL,
-/// INDEX_INPUT, VERTEX_SHADING, PIXEL_SHADING, DEPTH_STENCIL, RENDER_TARGET,
-/// COMPUTE_SHADING, COPY, RESOLVE, EXECUTE_INDIRECT, ALL_SHADING.
-const SYNC_IMAGE: u32 = 0x1 | 0x4 | 0x8 | 0x10 | 0x20 | 0x40 | 0x80 | 0x200 | 0x400 | 0x800 | 0x1000;
+/// 0x144E3A780; the title's global barrier ORs pending ones), plus RT / clear /
+/// non-pixel sync bits so RT barriers are preserved instead of collapsing to `FULL`:
+/// ALL, DRAW, INDEX_INPUT, VERTEX_SHADING, PIXEL_SHADING, DEPTH_STENCIL, RENDER_TARGET,
+/// COMPUTE_SHADING, RAYTRACING, COPY, RESOLVE, EXECUTE_INDIRECT, ALL_SHADING,
+/// NON_PIXEL_SHADING, EMIT_RTAS_POSTBUILD_INFO, CLEAR_UAV, BUILD_RTAS, COPY_RTAS.
+const SYNC_IMAGE: u32 = 0x1
+    | 0x2
+    | 0x4
+    | 0x8
+    | 0x10
+    | 0x20
+    | 0x40
+    | 0x80
+    | 0x100
+    | 0x200
+    | 0x400
+    | 0x800
+    | 0x1000
+    | 0x2000
+    | 0x4000
+    | 0x8000
+    | 0x80_0000
+    | 0x100_0000;
 /// The access bits its access mapping gives (`gctx_state_code_to_barrier_access`
-/// 0x144E3A820); NO_ACCESS only alone.
-const ACCESS_IMAGE: u32 =
-    0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x20 | 0x40 | 0x80 | 0x200 | 0x400 | 0x800 | 0x1000 | 0x2000 | 0x10000;
+/// 0x144E3A820), plus RTAS_READ (0x4000) and RTAS_WRITE (0x8000); NO_ACCESS only alone.
+const ACCESS_IMAGE: u32 = 0x1
+    | 0x2
+    | 0x4
+    | 0x8
+    | 0x10
+    | 0x20
+    | 0x40
+    | 0x80
+    | 0x200
+    | 0x400
+    | 0x800
+    | 0x1000
+    | 0x2000
+    | 0x4000
+    | 0x8000
+    | 0x10000;
 
 /// The accesses each texture layout allows, for the layouts no other
 /// contains (the specification's "Layout Access Compatibility", a direct

@@ -149,6 +149,64 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         return;
     }
     bool split = (has_count & 4u) != 0;
+    // Fast single-lane path for `bound_split` (1 dispatch record, no count
+    // buffer): preserves exact budget/stats semantics with 0 barriers and 0
+    // groupshared traffic.
+    if (split && records == 1u && (has_count & 1u) == 0u) {
+        if (id.x == 0u) {
+            uint at = args_offset / 4u;
+            uint3 given = uint3(src_args[at], src_args[at + 1u], src_args[at + 2u]);
+            if ((has_count & FINAL_GATHER) != 0u && given.y == 1u && given.z == 1u) {
+                uint was;
+                InterlockedMax(budget[3], given.x, was);
+                if (given.x > SPLIT * PART) {
+                    InterlockedAdd(budget[4], 1u, was);
+                }
+            }
+            uint3 g = min(given, uint3(PART, PART, PART));
+            if (g.y <= 1u && g.z <= 1u && given.x <= SPLIT * PART) {
+                g.x = given.x;
+            }
+            if (g.z != 0u && g.x * g.y > GROUPS / g.z) {
+                g = uint3(0, 0, 0);
+            }
+            uint cost1 = g.x * g.y * g.z * 64u;
+            bool fit1 = true;
+            if (cost1 > 0u) {
+                uint before;
+                InterlockedOr(budget[0], 0u, before);
+                fit1 = false;
+                while (before < BUDGET) {
+                    bool fits_now = cost1 <= BUDGET - before;
+                    uint next = fits_now ? (before + cost1) : BUDGET;
+                    if (next == before) break;
+                    uint prev;
+                    InterlockedCompareExchange(budget[0], before, next, prev);
+                    if (prev == before) {
+                        fit1 = fits_now;
+                        break;
+                    }
+                    before = prev;
+                }
+            }
+            uint3 out3 = fit1 ? g : uint3(0, 0, 0);
+            uint was;
+            InterlockedAdd(budget[6], 1u, was);
+            if (out3.x != given.x || out3.y != given.y || out3.z != given.z) {
+                InterlockedAdd(budget[5], 1u, was);
+            }
+            [unroll]
+            for (uint part = 0u; part < SPLIT; part++) {
+                uint before = part * PART;
+                uint x = out3.x > before ? min(out3.x - before, PART) : 0u;
+                uint dst_p = part * PART_WORDS;
+                dst_args[dst_p] = x;
+                dst_args[dst_p + 1u] = out3.y;
+                dst_args[dst_p + 2u] = out3.z;
+            }
+        }
+        return;
+    }
     if ((has_count & 1u) != 0) {
         eff_count = min(eff_count, count_buf[count_offset / 4u]);
     }
@@ -413,7 +471,7 @@ fn make_from(device: &ID3D12Device, source: &str) -> windows::core::Result<Clamp
             None,
             s!("main"),
             s!("cs_5_1"),
-            0,
+            1 << 15, // D3DCOMPILE_OPTIMIZATION_LEVEL3
             0,
             &mut code,
             Some(&mut errors),
@@ -766,10 +824,32 @@ pub(crate) fn bound_guarded(
     clamp_into_at(list, c, (&dst, at), budget, src, count, spec, 0).then_some((dst, at))
 }
 
+/// Subset of [`OVER`] whose groups cover 8x8 = 64 pixels (up to 129,600 at
+/// 2160p, but <= 57,600 <= [`PART`] at 1440p). At render sizes <= 65,535 * 64
+/// pixels they run directly without `bound_split` Compute->Indirect WFI bubbles.
+/// Keep sorted by hash.
+const OVER_2160P_ONLY: &[&str] = &[
+    "1f1fbd86759b3da2", // ProjDecalReduceClassification_Scalarized: 129,600 at 2160p
+    "34992f2b65a789a5", // TemporalResolve1_Alpha: 129,600 at 2160p
+    "71883e40620a567a", // TemporalResolve2_Opaque_FrameStatistics: 129,600 at 2160p
+    "9a33a94e28209a2f", // CS_TemporalResolve2_Water: 129,600 at 2160p
+    "b96880482a17f632", // ProjDecalReduceClassification_Vectorized
+    "c4183d3cbee28e8e", // ProjDecalResolve_Vectorized
+    "cad2edef5ecea3ba", // Transmission: 129,600 at 2160p
+    "e4a9f58e3acfcf7b", // ProjDecalResolve_Scalarized
+];
+
 /// Whether an indirect dispatch of program `hash` is executed as the title
-/// made it, and why: every program but those of [`OVER`].
+/// made it, and why: every program but those of [`OVER`] (plus [`OVER_2160P_ONLY`]
+/// when the active render size fits in a single 64-pixel-group dimension).
 pub(crate) fn bounded(hash: &str) -> Option<Bound> {
     if OVER.binary_search(&hash).is_ok() {
+        if OVER_2160P_ONLY.binary_search(&hash).is_ok()
+            && crate::dlss::last_render_size()
+                .is_some_and(|(w, h)| u64::from(w) * u64::from(h) <= u64::from(PART) * 64)
+        {
+            return Some(Bound::Screen);
+        }
         return None;
     }
     Some(BOUNDED.binary_search_by(|(h, _)| (*h).cmp(hash)).map_or(Bound::Unread, |i| BOUNDED[i].1))
@@ -1053,6 +1133,39 @@ mod tests {
         assert_eq!(Some(PART_BYTES as u32), min_stride(2));
         assert_eq!(validate_layout((2, PART_BYTES as u32, SPLIT), 0, None), Some(SPLIT_BYTES));
         assert_eq!(SPLIT_BYTES, size_of::<[[u32; 3]; SPLIT as usize]>() as u64);
+    }
+
+    #[test]
+    fn clamp_shader_compiles_under_fxc_o3() {
+        let source = clamp_source(SPLIT);
+        let mut code: Option<ID3DBlob> = None;
+        let mut errors: Option<ID3DBlob> = None;
+        // SAFETY: source and entry/target literals live for the call.
+        let res = unsafe {
+            D3DCompile(
+                source.as_ptr().cast(),
+                source.len(),
+                s!("clamp"),
+                None,
+                None,
+                s!("main"),
+                s!("cs_5_1"),
+                1 << 15,
+                0,
+                &mut code,
+                Some(&mut errors),
+            )
+        };
+        if let Err(e) = res {
+            let msg = errors
+                .map(|b| unsafe {
+                    String::from_utf8_lossy(std::slice::from_raw_parts(b.GetBufferPointer().cast::<u8>(), b.GetBufferSize()))
+                        .into_owned()
+                })
+                .unwrap_or_default();
+            panic!("clamp FXC -O3 compile failed: {e}: {msg}");
+        }
+        assert!(code.is_some());
     }
 
     #[cfg(windows)]

@@ -2742,7 +2742,7 @@ pub(crate) fn compile(
             None,
             entry,
             target,
-            0,
+            1 << 15, // D3DCOMPILE_OPTIMIZATION_LEVEL3
             0,
             &mut code,
             Some(&mut errors),
@@ -7786,10 +7786,23 @@ impl Host {
                         } else {
                             D3D12_RESOURCE_STATE_GENERIC_READ
                         };
-                        list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
-                            Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
-                            ..Default::default()
-                        }]);
+                        let mut uav_seen = std::collections::HashSet::with_capacity(fills.len());
+                        let pre_uav: Vec<D3D12_RESOURCE_BARRIER> = fills
+                            .iter()
+                            .filter(|(_, _, shadow, _, _)| uav_seen.insert(shadow.buffer.as_raw() as usize))
+                            .map(|(_, _, shadow, _, _)| D3D12_RESOURCE_BARRIER {
+                                Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                                Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                                Anonymous: D3D12_RESOURCE_BARRIER_0 {
+                                    UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
+                                        pResource: std::mem::ManuallyDrop::new(Some(shadow.buffer.clone())),
+                                    }),
+                                },
+                            })
+                            .collect();
+                        if !pre_uav.is_empty() {
+                            list.ResourceBarrier(&pre_uav);
+                        }
                         for (chunk, at, shadow, from, len) in fills {
                             list.CopyBufferRegion(&chunk, at, &shadow.buffer, from, len);
                             if chunks.insert(chunk.as_raw() as usize) {
@@ -7890,11 +7903,24 @@ impl Host {
         // with the list until this one has).
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
-                // What shaders of submissions before wrote, first.
-                list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
-                    Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
-                    ..Default::default()
-                }]);
+                // What shaders of submissions before wrote to these buffers, first.
+                let mut uav_seen = std::collections::HashSet::with_capacity(owned.len());
+                let pre_uav: Vec<D3D12_RESOURCE_BARRIER> = owned
+                    .iter()
+                    .filter(|send| uav_seen.insert(send.copy.buffer.as_raw() as usize))
+                    .map(|send| D3D12_RESOURCE_BARRIER {
+                        Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                        Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                        Anonymous: D3D12_RESOURCE_BARRIER_0 {
+                            UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
+                                pResource: std::mem::ManuallyDrop::new(Some(send.copy.buffer.clone())),
+                            }),
+                        },
+                    })
+                    .collect();
+                if !pre_uav.is_empty() {
+                    list.ResourceBarrier(&pre_uav);
+                }
                 // In the order they were made: a later one holds later bytes.
                 for send in &owned {
                     list.CopyBufferRegion(&send.copy.buffer, 0, &send.upload, send.offset, send.len);
@@ -8874,7 +8900,7 @@ impl Host {
                 None,
                 windows::core::s!("main"),
                 windows::core::s!("cs_5_1"),
-                0,
+                1 << 15, // D3DCOMPILE_OPTIMIZATION_LEVEL3
                 0,
                 &mut code,
                 Some(&mut errors),
@@ -8944,7 +8970,7 @@ impl Host {
                     None,
                     windows::core::s!("main"),
                     windows::core::s!("cs_5_1"),
-                    0,
+                    1 << 15, // D3DCOMPILE_OPTIMIZATION_LEVEL3
                     0,
                     &mut code,
                     None,
@@ -9341,16 +9367,25 @@ impl Host {
                     } else {
                         crate::cardzones::layer(list, false, NAME);
                     }
-                    // What the submission's shaders wrote, first.
-                    list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
-                        Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
-                        Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
-                        Anonymous: D3D12_RESOURCE_BARRIER_0 {
-                            UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
-                                pResource: std::mem::ManuallyDrop::new(None),
-                            }),
-                        },
-                    }]);
+                    // What the submission's shaders wrote to the compared buffers, first.
+                    let mut uav_seen = std::collections::HashSet::with_capacity(plan.ranges.len());
+                    let mut pre_uav: Vec<D3D12_RESOURCE_BARRIER> = Vec::with_capacity(plan.ranges.len());
+                    for r in plan.ranges.iter().filter(|r| r.compared) {
+                        if uav_seen.insert(r.shadow.buffer.as_raw() as usize) {
+                            pre_uav.push(D3D12_RESOURCE_BARRIER {
+                                Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                                Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                                Anonymous: D3D12_RESOURCE_BARRIER_0 {
+                                    UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
+                                        pResource: std::mem::ManuallyDrop::new(Some(r.shadow.buffer.clone())),
+                                    }),
+                                },
+                            });
+                        }
+                    }
+                    if !pre_uav.is_empty() {
+                        list.ResourceBarrier(&pre_uav);
+                    }
                     list.SetComputeRootSignature(&work.root);
                     list.SetPipelineState(&work.pso);
                     list.SetComputeRootUnorderedAccessView(3, work.differs.0.GetGPUVirtualAddress());
@@ -11325,6 +11360,7 @@ impl Host {
         };
         if late {
             crate::submitzones::to(crate::submitzones::Place::Execute);
+            let mut prelude_split = false;
             let signalled = crate::submitzones::host(|| {
                 // The compute queue's lists and the relay's fetch go to the
                 // queues one at a time ([`Host::behind_fetch`]).
@@ -11334,9 +11370,21 @@ impl Host {
                     order
                 });
                 // Prepend coalesced `GRAPHICS` helper lists into this batch and
-                // shift group end indices accordingly.
+                // shift group end indices accordingly. When `defer_sends_signal`
+                // is set, split right after the upload prelude so `self.sends_at`
+                // signals before the heavy graphics lists and async COMPUTE can
+                // overlap with them instead of serializing behind the full frame.
+                let prelude_len = prelude_sends.as_ref().map_or(0, |p| p.lists.len());
                 if let Some(ref mut prelude) = prelude_sends {
                     prelude.prepend_into(&mut lists, &mut ends);
+                }
+                if defer_sends_signal
+                    && prelude_len > 0
+                    && prelude_len < lists.len()
+                    && ends.first().copied() != Some(prelude_len)
+                {
+                    ends.insert(0, prelude_len);
+                    prelude_split = true;
                 }
                 // A group that would end with the submission's last list
                 // is the submission itself.
@@ -11375,7 +11423,7 @@ impl Host {
             let mut closed: Vec<Closed> = Vec::new();
             let mut backs = Vec::new();
             let mut writes = Vec::new();
-            let mut group = 0;
+            let mut group = usize::from(prelude_split);
             for list in runs {
                 if list.has_dirty(DIRTY_CARD_CLOSED) {
                     for (copy, address, len, from) in list.card_closed.lock().unwrap_or_else(|e| e.into_inner()).iter() {
