@@ -1,5 +1,5 @@
 /* ============================================================================
- * VODKA launcher shell: Downhill Revived's layout on VODKA's ember palette.
+ * Build dos Mano launcher shell: Downhill Revived's layout on ember palette.
  *
  * Loaded after style.css and layered over it. Every colour below comes from
  * the 14 theme tokens (theme.css / Palette Studio), so all presets, light ones
@@ -201,9 +201,9 @@ select:disabled {
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 900;
-  font-stretch: 118%;
-  font-size: 30px;
-  line-height: 0.86;
+  font-stretch: 112%;
+  font-size: 21px;
+  line-height: 0.96;
   letter-spacing: -0.02em;
   text-transform: uppercase;
   color: var(--fg);

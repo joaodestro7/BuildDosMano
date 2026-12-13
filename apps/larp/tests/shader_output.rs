@@ -30,7 +30,7 @@ fn staging_refreshes_its_own_files_but_preserves_custom_packs() {
 
 #[test]
 fn cargo_binary_finds_compiled_replacements_without_an_override() {
-    let exe = Path::new(env!("CARGO_BIN_EXE_vodka"));
+    let exe = Path::new(env!("CARGO_BIN_EXE_launcherdosmano"));
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let result = Command::new(exe)
         .env_remove("LARP_SHADER_REPLACE")

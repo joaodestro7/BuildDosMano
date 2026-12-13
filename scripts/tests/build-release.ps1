@@ -55,8 +55,8 @@ try {
     }
     Set-FixtureFile "target/$odName" ('2' * 32)
     Set-FixtureFile 'target/shader-replace/nvidia-od/bbbbbbbbbbbbbbbb.compute.dxil' 'unrelated'
-    $id = 'VODKA-BUILD-ID:aaaaaaaaaaaa-20260101000000;'
-    Set-FixtureFile 'target/x86_64-pc-windows-msvc/release/vodka.exe' $id
+    $id = 'MANO-BUILD-ID:aaaaaaaaaaaa-20260101000000;'
+    Set-FixtureFile 'target/x86_64-pc-windows-msvc/release/launcherdosmano.exe' $id
     Set-FixtureFile 'target/launcher/release/larp-launcher.exe' $id
     & git.exe init --quiet $fixture
     if ($LASTEXITCODE) { throw 'Fixture git init failed.' }
@@ -65,11 +65,11 @@ try {
         ForEach-Object { $_.FullName.Substring($fixture.Length).Replace('\', '/') }
     Set-FixtureFile '.git/info/exclude' (($baseline + '/dist/') -join "`n")
     foreach ($i in 1..7) { Set-FixtureFile "launcher/src-tauri/icons/icon-$i.png" 'draft' }
-    Set-FixtureFile 'dist/VODKA-Setup.exe' 'old installer'
-    Set-FixtureFile 'dist/vodka-win64.zip' 'old zip'
-    Set-FixtureFile 'dist/vodka-win64/README.md' 'old folder'
-    $setup = Join-Path $fixture 'dist\VODKA-Setup.exe'
-    $zip = Join-Path $fixture 'dist\vodka-win64.zip'
+    Set-FixtureFile 'dist/BuildDosMano-Setup.exe' 'old installer'
+    Set-FixtureFile 'dist/mano-win64.zip' 'old zip'
+    Set-FixtureFile 'dist/mano-win64/README.md' 'old folder'
+    $setup = Join-Path $fixture 'dist\BuildDosMano-Setup.exe'
+    $zip = Join-Path $fixture 'dist\mano-win64.zip'
     # A missing installer tool must be diagnosed before checking an absent
     # binary, even in a checkout whose name contains wildcard characters.
     $oldNsis = $env:MAKENSIS
@@ -87,9 +87,9 @@ try {
     }
 
     $handle = [IO.File]::Open($setup, 'Open', 'Read', 'None')
-    try { Assert-PackageFailure 'VODKA-Setup\.exe' } finally { $handle.Dispose() }
+    try { Assert-PackageFailure 'BuildDosMano-Setup\.exe' } finally { $handle.Dispose() }
     if ([IO.File]::ReadAllText($zip) -ne 'old zip') { throw 'Published zip with locked installer.' }
-    if ([IO.File]::ReadAllText((Join-Path $fixture 'dist\vodka-win64\README.md')) -ne 'old folder') {
+    if ([IO.File]::ReadAllText((Join-Path $fixture 'dist\mano-win64\README.md')) -ne 'old folder') {
         throw 'Did not restore the previous folder with locked installer.'
     }
     & {
@@ -120,7 +120,7 @@ try {
     }
     if (Test-Path -LiteralPath $setup) { throw 'Stale installer survived.' }
     $sums = [IO.File]::ReadAllText((Join-Path $fixture 'dist\SHA256SUMS.txt')).Trim()
-    if ($sums -ne "$((Get-FileHash -LiteralPath $zip).Hash)  vodka-win64.zip") { throw 'Incorrect sums.' }
+    if ($sums -ne "$((Get-FileHash -LiteralPath $zip).Hash)  mano-win64.zip") { throw 'Incorrect sums.' }
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
         $scripts = @($archive.Entries.FullName -like 'linux/*')
@@ -147,7 +147,7 @@ try {
     [IO.File]::SetLastWriteTimeUtc($odPath, [DateTime]::UtcNow.AddDays(-1))
     Assert-PackageFailure 'nvidia-od.*incomplete or stale'
     Set-FixtureFile "target/$odName" ('2' * 32)
-    $extra = 'dist/vodka-win64/shader-replace/nvidia-od/bbbbbbbbbbbbbbbb.compute.dxil'
+    $extra = 'dist/mano-win64/shader-replace/nvidia-od/bbbbbbbbbbbbbbbb.compute.dxil'
     Set-FixtureFile $extra 'user file'
     Assert-PackageFailure 'Move .*nvidia-od.*bbbbbbbbbbbbbbbb'
     Remove-Item -LiteralPath (Join-Path $fixture $extra)

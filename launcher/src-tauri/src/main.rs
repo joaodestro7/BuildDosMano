@@ -284,7 +284,7 @@ async fn install_update(
                 .map_err(|_| anyhow::anyhow!("Another installation or update is already in progress"))?;
             ensure!(
                 !state.runner.busy(),
-                "Stop VODKA before installing an update"
+                "Stop Build dos Mano before installing an update"
             );
             freeze_for_update(&state.settings_io, || {
                 updater::install_and_restart(&app, &state.base, &larp_exe, version.as_deref())
@@ -297,14 +297,12 @@ async fn install_update(
 
 /// Community links the launcher may open. Only these fixed URLs are accepted.
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
-    ("fluxer", "https://fluxer.gg/KWtkSeP9"),
-    ("kofi", "https://ko-fi.com/skuza"),
     ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
 ];
 
-/// The folder `vodka.exe` runs from (its runtimes, the MFG ini), or the
-/// launcher's own folder when vodka.exe is not chosen yet.
+/// The folder `launcherdosmano.exe` runs from (its runtimes, the MFG ini), or the
+/// launcher's own folder when launcherdosmano.exe is not chosen yet.
 fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
     process::runtime_dir(&config.paths.larp_exe).unwrap_or_else(|_| state.base.clone())
 }
@@ -445,13 +443,13 @@ fn open_cache_rejects_missing_or_relative_paths_without_creating_them() {
 }
 
 /// The build's identity (`build.rs`), kept in the executable as
-/// `VODKA-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
+/// `MANO-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
 #[used]
-static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!("MANO-BUILD-ID:", env!("MANO_BUILD_ID"), ";");
 
 #[cfg(windows)]
 fn window_error_message(error: &str, runtime_available: bool) -> String {
-    let mut message = format!("VODKA could not open the launcher window.\n\n{error}");
+    let mut message = format!("Build dos Mano could not open the launcher window.\n\n{error}");
     if !runtime_available {
         message.push_str(
             "\n\nThe launcher uses Microsoft Edge WebView2 to display its interface. \
@@ -470,7 +468,7 @@ fn show_window_error(error: &tauri::Error) {
     let message = window_error_message(&error.to_string(), tauri::webview_version().is_ok());
     // The webview failed to open, so there is no parent window or web UI to show this error.
     unsafe {
-        let _ = MessageBoxW(None, &HSTRING::from(message), w!("VODKA Launcher"), MB_OK | MB_ICONERROR);
+        let _ = MessageBoxW(None, &HSTRING::from(message), w!("Build dos Mano Launcher"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -491,15 +489,12 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             updater::cleanup_old_launcher();
-            let legacy = Path::new("F:/UserData/larp-launcher");
             let portable = std::env::current_exe()
                 .ok()
                 .and_then(|exe| exe.parent().map(Path::to_owned))
                 .filter(|dir| portable_directory(dir));
             let base = if let Some(dir) = portable {
                 dir
-            } else if use_legacy_directory(legacy, cfg!(debug_assertions)) {
-                legacy.to_owned()
             } else {
                 app.path().app_config_dir()?
             };
@@ -586,7 +581,7 @@ fn release_only_reuses_an_existing_legacy_configuration() {
 }
 
 fn portable_directory(dir: &Path) -> bool {
-    dir.join("launcher-config.json").is_file() || dir.join("vodka-portable.txt").is_file()
+    dir.join("launcher-config.json").is_file() || dir.join("mano-portable.txt").is_file()
 }
 
 #[test]
@@ -594,7 +589,7 @@ fn portable_mode_accepts_a_marker_or_an_existing_configuration() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     assert!(!portable_directory(dir));
-    let marker = dir.join("vodka-portable.txt");
+    let marker = dir.join("mano-portable.txt");
     fs::write(&marker, b"").unwrap();
     assert!(portable_directory(dir));
     assert!(!dir.join("launcher-config.json").exists());

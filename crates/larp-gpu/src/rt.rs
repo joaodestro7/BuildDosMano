@@ -530,10 +530,10 @@ fn triangles_of(d: &D3D12_RAYTRACING_GEOMETRY_DESC) -> u32 {
     }
 }
 
-/// The bytes of a copy of `geometries`, with their triangles.
+/// The bytes of a copy of `geometries`, with their triangles (4 bytes/tri packed octahedral normal).
 fn copy_len(geometries: &[D3D12_RAYTRACING_GEOMETRY_DESC]) -> (u64, u64) {
     let triangles: u64 = geometries.iter().map(|g| u64::from(triangles_of(g))).sum();
-    (4 * (geometries.len() as u64 + 2) + 36 * triangles, triangles)
+    (4 * (geometries.len() as u64 + 2) + 4 * triangles, triangles)
 }
 
 /// Positions' counts ([`POS`]): copies written (and of them in their own range again), their
@@ -2644,13 +2644,23 @@ pub(crate) fn copied(list: usize, dest: u64, source: u64, mode: u32) {
         for held in from.lease.iter().chain(lease.iter()) {
             l.hold(Box::new(held.clone()));
         }
-        // The copy's positions: the destination's own range again where it holds them, else a
-        // new one.
+        // The copy's triangle normals: static (non-updatable) BLASes share the immutable
+        // source range directly (zero pool copy, zero UAV barriers, zero compute-state loss);
+        // updatable BLASes and TLAS instance arrays reuse an unshared destination range or
+        // allocate a new one.
+        let share_range = !top && !updatable && from_range.is_some();
         let fits = |s: &Structure| s.range.as_ref().zip(from_range.as_ref()).is_some_and(|(d, f)| d.len >= f.len);
-        let range = from_range.as_ref().and_then(|f| {
-            let own = m.get(&dest).filter(|s| s.top == top && fits(s)).and_then(|s| s.range.clone());
-            own.or_else(|| allocate(f.len, f.triangles, f.array))
-        });
+        let range = if share_range {
+            from_range.clone()
+        } else {
+            from_range.as_ref().and_then(|f| {
+                let own = m
+                    .get(&dest)
+                    .filter(|s| s.top == top && fits(s))
+                    .and_then(|s| s.range.as_ref().filter(|r| Arc::strong_count(r) == 1).cloned());
+                own.or_else(|| allocate(f.len, f.triangles, f.array))
+            })
+        };
         if top && from_range.is_some() && range.is_none() {
             // No room for the instance array: no host structure.
             gone(m, dest);
@@ -2666,7 +2676,7 @@ pub(crate) fn copied(list: usize, dest: u64, source: u64, mode: u32) {
         // `from`, `dest` when distinct from `from` (ordering against prior reads/writes
         // to a reused destination buffer on the same list), and `pool` when the positions
         // copy dispatch runs (RAW/WAR on `ready.copies._pool`).
-        let copy_positions = from_range.is_some() && range.is_some();
+        let copy_positions = !share_range && from_range.is_some() && range.is_some();
         let (pre_targets, pre_len) = pre_copy_uav_targets(
             &from_resource,
             &resource,
@@ -2680,7 +2690,7 @@ pub(crate) fn copied(list: usize, dest: u64, source: u64, mode: u32) {
             l4.ResourceBarrier(&pre_barriers[..pre_len]);
             l4.CopyRaytracingAccelerationStructure(gpu, from_gpu, how);
         }
-        if let (Some(f), Some(r)) = (&from_range, &range) {
+        if copy_positions && let (Some(f), Some(r)) = (&from_range, &range) {
             let copies = &ready.copies;
             copies.copy.bind(l);
             let quads = (f.len / 16) as u32;
@@ -3002,29 +3012,19 @@ fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
     Ok(Described { desc, index_format, vertex_format, transform, indices, vertices, ib, vb, stride, swap })
 }
 
-/// Keep the traversal preference consistent between sizing, builds and updates.
-/// Default promotes TLAS (`top`) only: forcing `PREFER_FAST_TRACE` on static BLASes
-/// inflates their size by ~1.47x on NVIDIA, causing BLAS copies into the title's fixed
-/// pool slots to be refused and leaving holes in RT shadows (issue #66). Set
-/// `LARP_RT_FAST_TRACE=all` to opt back into BLAS promotion or `0`/`off` to disable.
-fn fast_trace_flags(top: bool, flags: u32) -> u32 {
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Mode {
-        Off,
-        TlasOnly,
-        All,
-    }
-    static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
-    let mode = *MODE.get_or_init(|| match std::env::var("LARP_RT_FAST_TRACE").ok().as_deref().map(str::trim) {
-        Some("0" | "off") => Mode::Off,
-        Some("all" | "blas") => Mode::All,
-        _ => Mode::TlasOnly,
-    });
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FastTraceMode {
+    Off,
+    TlasOnly,
+    All,
+}
+
+fn apply_fast_trace_flags(mode: FastTraceMode, top: bool, flags: u32) -> u32 {
     let allow_update = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE.0 as u32;
     let promote = match mode {
-        Mode::Off => false,
-        Mode::TlasOnly => top,
-        Mode::All => top || flags & allow_update == 0,
+        FastTraceMode::Off => false,
+        FastTraceMode::TlasOnly => top,
+        FastTraceMode::All => top || flags & allow_update == 0,
     };
     if promote {
         let fast_build = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD.0 as u32;
@@ -3033,6 +3033,21 @@ fn fast_trace_flags(top: bool, flags: u32) -> u32 {
     } else {
         flags
     }
+}
+
+/// Keep the traversal preference consistent between sizing, builds and updates.
+/// Default promotes TLAS (`top`) and static BLASes (`ALLOW_UPDATE == 0`): oversized BLAS
+/// copies now route safely through [`Placement::Slab`] ([`needs_blas_slab`]) instead of
+/// being refused, so static world geometry gets full `PREFER_FAST_TRACE` BVH quality.
+/// Set `LARP_RT_FAST_TRACE=tlas` for TLAS-only or `0`/`off` to disable.
+fn fast_trace_flags(top: bool, flags: u32) -> u32 {
+    static MODE: std::sync::OnceLock<FastTraceMode> = std::sync::OnceLock::new();
+    let mode = *MODE.get_or_init(|| match std::env::var("LARP_RT_FAST_TRACE").ok().as_deref().map(str::trim) {
+        Some("0" | "off") => FastTraceMode::Off,
+        Some("tlas") => FastTraceMode::TlasOnly,
+        Some("all" | "blas") | None | Some(_) => FastTraceMode::All,
+    });
+    apply_fast_trace_flags(mode, top, flags)
 }
 
 /// Whether a structure stays eligible for `COMPACT` copies after a build or in-place update.
@@ -3817,8 +3832,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                 let own = m
                     .get(&job.dest)
                     .filter(|s| s.gpu == gpu)
-                    .and_then(|s| s.range.clone())
-                    .filter(|r| r.len >= len);
+                    .and_then(|s| s.range.as_ref().filter(|r| r.len >= len && Arc::strong_count(r) == 1).cloned());
                 let range = if triangles == 0 {
                     None
                 } else if let Some(own) = own {
@@ -4812,49 +4826,91 @@ RWByteAddressBuffer outb : register(u0);
 RWByteAddressBuffer misses : register(u1);
 ByteAddressBuffer copies : register(t2);
 RWByteAddressBuffer arrayb : register(u2);
+groupshared uint2 g_blas[64];
+groupshared uint2 g_gpu[64];
+groupshared uint g_copy[64];
+groupshared uint g_found[64];
+groupshared uint g_misses;
 bool before(uint2 a, uint2 b) { return a.y < b.y || (a.y == b.y && a.x < b.x); }
 [numthreads(64, 1, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
+void main(uint3 id : SV_DispatchThreadID, uint3 gtid3 : SV_GroupThreadID) {
     uint i = id.x;
-    if (i >= count) return;
-    uint at = bias + 64u * i;
-    uint4 d0 = src.Load4(at);
-    uint4 d1 = src.Load4(at + 16u);
-    uint4 d2 = src.Load4(at + 32u);
-    uint4 d3 = src.Load4(at + 48u);
-    // Of the flags byte only the four D3D12 instance flags: the title's can hold 0xC0.
-    d3.y &= 0x0FFFFFFFu;
-    uint2 blas = d3.zw;
-    uint copy = 4294967295u;
-    if (blas.x != 0u || blas.y != 0u) {
+    uint gtid = gtid3.x;
+    bool active = i < count;
+    if (gtid == 0u) g_misses = 0u;
+    uint4 d0 = uint4(0u, 0u, 0u, 0u);
+    uint4 d1 = uint4(0u, 0u, 0u, 0u);
+    uint4 d2 = uint4(0u, 0u, 0u, 0u);
+    uint4 d3 = uint4(0u, 0u, 0u, 0u);
+    uint2 blas = uint2(0u, 0u);
+    if (active) {
+        uint at = bias + 64u * i;
+        d0 = src.Load4(at);
+        d1 = src.Load4(at + 16u);
+        d2 = src.Load4(at + 32u);
+        d3 = src.Load4(at + 48u);
+        // Of the flags byte only the four D3D12 instance flags: the title's can hold 0xC0.
+        d3.y &= 0x0FFFFFFFu;
+        blas = d3.zw;
+    }
+    g_blas[gtid] = blas;
+    GroupMemoryBarrierWithGroupSync();
+    bool has_blas = active && (blas.x != 0u || blas.y != 0u);
+    uint src_lane = gtid;
+    if (has_blas) {
+        uint quad = gtid & ~3u;
+        if (gtid != 0u && g_blas[0].x == blas.x && g_blas[0].y == blas.y) {
+            src_lane = 0u;
+        } else if (gtid != quad && g_blas[quad].x == blas.x && g_blas[quad].y == blas.y) {
+            src_lane = quad;
+        }
+    }
+    if (has_blas && src_lane == gtid) {
         uint lo = 0u;
         uint hi = entries;
         while (lo < hi) {
-            uint mid = (lo + hi) / 2u;
+            uint mid = (lo + hi) >> 1u;
             if (before(table.Load2(16u * mid), blas)) lo = mid + 1u; else hi = mid;
         }
-        bool found = false;
+        uint found = 0u;
         uint2 found_gpu = uint2(0u, 0u);
+        uint found_copy = 4294967295u;
         if (lo < entries) {
             uint4 entry = table.Load4(16u * lo);
-            found = entry.x == blas.x && entry.y == blas.y;
-            found_gpu = entry.zw;
+            if (entry.x == blas.x && entry.y == blas.y) {
+                found = 1u;
+                found_gpu = entry.zw;
+                found_copy = copies.Load(4u * lo);
+            }
         }
-        if (found) {
-            d3.zw = found_gpu;
-            copy = copies.Load(4u * lo);
-        } else {
-            d3.x &= 0x00FFFFFFu;
-            d3.zw = uint2(0u, 0u);
-            uint was;
-            misses.InterlockedAdd(0, 1u, was);
-        }
+        g_found[gtid] = found;
+        g_gpu[gtid] = found_gpu;
+        g_copy[gtid] = found_copy;
     }
-    outb.Store4(64u * i, d0);
-    outb.Store4(64u * i + 16u, d1);
-    outb.Store4(64u * i + 32u, d2);
-    outb.Store4(64u * i + 48u, d3);
-    arrayb.Store(4u * i, copy);
+    GroupMemoryBarrierWithGroupSync();
+    if (active) {
+        uint copy = 4294967295u;
+        if (has_blas) {
+            if (g_found[src_lane] != 0u) {
+                d3.zw = g_gpu[src_lane];
+                copy = g_copy[src_lane];
+            } else {
+                d3.x &= 0x00FFFFFFu;
+                d3.zw = uint2(0u, 0u);
+                InterlockedAdd(g_misses, 1u);
+            }
+        }
+        outb.Store4(64u * i, d0);
+        outb.Store4(64u * i + 16u, d1);
+        outb.Store4(64u * i + 32u, d2);
+        outb.Store4(64u * i + 48u, d3);
+        arrayb.Store(4u * i, copy);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (gtid == 0u && g_misses != 0u) {
+        uint was;
+        misses.InterlockedAdd(0, g_misses, was);
+    }
 }
 ";
 
@@ -4915,6 +4971,17 @@ float3 placed(float3 p, float4 r0, float4 r1, float4 r2) {
     if (transform == 0u) return p;
     return float3(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w);
 }
+uint pack_oct_normal(float3 n) {
+    float l1 = abs(n.x) + abs(n.y) + abs(n.z);
+    if (!(l1 > 0.0) || !all(isfinite(n))) return 0x80008000u;
+    float2 p = n.xy / l1;
+    if (n.z < 0.0) {
+        float2 s = float2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+        p = (1.0 - abs(p.yx)) * s;
+    }
+    int2 q = int2(round(clamp(p, -1.0, 1.0) * 32767.0));
+    return (asuint(q.x) & 0xFFFFu) | ((asuint(q.y) & 0xFFFFu) << 16u);
+}
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if (id.x == 0u) {
@@ -4935,10 +5002,19 @@ void main(uint3 id : SV_DispatchThreadID) {
         float3 p0 = placed(vertex(index_of(3u * t)), r0, r1, r2);
         float3 p1 = placed(vertex(index_of(3u * t + 1u)), r0, r1, r2);
         float3 p2 = placed(vertex(index_of(3u * t + 2u)), r0, r1, r2);
-        uint at = area + 36u * (first + t);
-        outb.Store3(at, asuint(p0));
-        outb.Store3(at + 12u, asuint(p1));
-        outb.Store3(at + 24u, asuint(p2));
+        float3 e1 = p1 - p0;
+        float3 e2 = p2 - p0;
+        float l1sq = dot(e1, e1);
+        float l2sq = dot(e2, e2);
+        uint packed = 0x80008000u;
+        if (l1sq > 0.0 && l2sq > 0.0 && isfinite(l1sq) && isfinite(l2sq)) {
+            float3 c = cross(e1 * rsqrt(l1sq), e2 * rsqrt(l2sq));
+            float csq = dot(c, c);
+            if (csq > 0.0 && isfinite(csq)) {
+                packed = pack_oct_normal(c * rsqrt(csq));
+            }
+        }
+        outb.Store(area + 4u * (first + t), packed);
     }
 }
 ";
@@ -6441,5 +6517,118 @@ mod triangles_shader_tests {
         let tlas_sig_11 = geom_signature(true, 11, &[]);
         assert!(update_compatible((true, true, 0x01, tlas_sig_10), true, 0x21, tlas_sig_10));
         assert!(!update_compatible((true, true, 0x01, tlas_sig_10), true, 0x21, tlas_sig_11));
+    }
+
+    #[test]
+    fn instances_shader_compiles_under_fxc() {
+        let mut code: Option<ID3DBlob> = None;
+        let mut errors: Option<ID3DBlob> = None;
+        // SAFETY: static source string and entry/target literals live for the call.
+        let res = unsafe {
+            D3DCompile(
+                INSTANCES.as_ptr().cast(),
+                INSTANCES.len(),
+                PCSTR::null(),
+                None,
+                None,
+                s!("main"),
+                s!("cs_5_1"),
+                0,
+                0,
+                &mut code,
+                Some(&mut errors),
+            )
+        };
+        assert!(res.is_ok(), "INSTANCES shader failed to compile: {res:?}");
+        assert!(unsafe { code.expect("compiled DXBC blob").GetBufferSize() } > 0);
+    }
+
+    #[test]
+    fn copy_len_uses_four_bytes_per_packed_triangle_normal() {
+        let g = [D3D12_RAYTRACING_GEOMETRY_DESC {
+            Type: D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES,
+            Flags: D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE,
+            Anonymous: D3D12_RAYTRACING_GEOMETRY_DESC_0 {
+                Triangles: D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC {
+                    IndexFormat: DXGI_FORMAT_R16_UINT,
+                    IndexCount: 300,
+                    VertexCount: 100,
+                    VertexBuffer: D3D12_GPU_VIRTUAL_ADDRESS_AND_STRIDE { StartAddress: 0x1000, StrideInBytes: 12 },
+                    ..Default::default()
+                },
+            },
+        }];
+        assert_eq!(copy_len(&g), (4 * 3 + 4 * 100, 100));
+    }
+
+    #[test]
+    fn octahedral_normal_roundtrip_and_degenerate_sentinel() {
+        let encode = |n: [f32; 3]| -> u32 {
+            let l1 = n[0].abs() + n[1].abs() + n[2].abs();
+            if !(l1 > 0.0) || !n.iter().all(|v| v.is_finite()) {
+                return 0x8000_8000;
+            }
+            let mut px = n[0] / l1;
+            let mut py = n[1] / l1;
+            if n[2] < 0.0 {
+                let (ox, oy) = (px, py);
+                px = (1.0 - oy.abs()) * if ox >= 0.0 { 1.0 } else { -1.0 };
+                py = (1.0 - ox.abs()) * if oy >= 0.0 { 1.0 } else { -1.0 };
+            }
+            let qx = (px.clamp(-1.0, 1.0) * 32767.0).round() as i32 as u32;
+            let qy = (py.clamp(-1.0, 1.0) * 32767.0).round() as i32 as u32;
+            (qx & 0xFFFF) | ((qy & 0xFFFF) << 16)
+        };
+        let decode = |p: u32| -> [f32; 3] {
+            if p == 0x8000_8000 {
+                return [0.0, 0.0, 0.0];
+            }
+            let ex = ((p << 16) as i32 >> 16) as f32 / 32767.0;
+            let ey = (p as i32 >> 16) as f32 / 32767.0;
+            let mut nx = ex;
+            let mut ny = ey;
+            let nz = 1.0 - ex.abs() - ey.abs();
+            let t = (-nz).clamp(0.0, 1.0);
+            nx += if nx >= 0.0 { -t } else { t };
+            ny += if ny >= 0.0 { -t } else { t };
+            let inv = (nx * nx + ny * ny + nz * nz).sqrt().recip();
+            [nx * inv, ny * inv, nz * inv]
+        };
+        assert_eq!(encode([0.0, 0.0, 0.0]), 0x8000_8000);
+        assert_eq!(decode(0x8000_8000), [0.0, 0.0, 0.0]);
+        for raw in [
+            [1.0f32, 0.0, 0.0],
+            [0.0, -1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+            [0.3, -0.7, 0.65],
+            [-0.4, -0.5, -0.77],
+        ] {
+            let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).sqrt();
+            let n = [raw[0] / len, raw[1] / len, raw[2] / len];
+            let p = encode(n);
+            assert_ne!(p, 0x8000_8000);
+            let d = decode(p);
+            let dot = n[0] * d[0] + n[1] * d[1] + n[2] * d[2];
+            assert!(dot > 0.999_99, "roundtrip dot={dot} for {n:?} -> {d:?}");
+        }
+    }
+
+    #[test]
+    fn fast_trace_mode_all_promotes_static_blas_and_tlas_but_not_updatable_blas() {
+        let fast_build = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD.0 as u32;
+        let fast_trace = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE.0 as u32;
+        let allow_update = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE.0 as u32;
+
+        // Static BLAS gets PREFER_FAST_TRACE under Mode::All (clears PREFER_FAST_BUILD).
+        let static_blas = apply_fast_trace_flags(FastTraceMode::All, false, fast_build | ALLOW_COMPACTION);
+        assert_eq!(static_blas, fast_trace | ALLOW_COMPACTION);
+        // Updatable BLAS keeps original flags under Mode::All.
+        let dyn_blas = apply_fast_trace_flags(FastTraceMode::All, false, fast_build | allow_update);
+        assert_eq!(dyn_blas, fast_build | allow_update);
+        // TLAS gets PREFER_FAST_TRACE under both Mode::All and Mode::TlasOnly.
+        assert_eq!(apply_fast_trace_flags(FastTraceMode::All, true, fast_build | allow_update), fast_trace | allow_update);
+        assert_eq!(apply_fast_trace_flags(FastTraceMode::TlasOnly, false, fast_build), fast_build);
+        assert_eq!(apply_fast_trace_flags(FastTraceMode::Off, true, fast_build), fast_build);
     }
 }

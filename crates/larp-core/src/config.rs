@@ -50,7 +50,7 @@ fn subdir(root: &Path, sub: &str) -> Result<PathBuf> {
 
 /// `<name>` beside the running executable when that folder already exists
 /// (a portable install keeps `data` and `cache` there), else
-/// `%LOCALAPPDATA%/larp/<name>` (elsewhere the XDG or home cache).
+/// `%LOCALAPPDATA%/mano/<name>` (elsewhere the XDG or home cache).
 fn default_dir(name: &str) -> Result<PathBuf> {
     let exe = std::env::current_exe().ok();
     if let Some(dir) = exe
@@ -71,7 +71,7 @@ fn default_dir_from(name: &str, var: impl Fn(&str) -> Option<OsString>) -> Resul
         .map(PathBuf::from)
         .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))
         .context("cannot determine a user directory; set LARP_CACHE_DIR and LARP_DATA_DIR")?;
-    Ok(base.join("larp").join(name))
+    Ok(base.join("mano").join(name))
 }
 
 /// `<dir>/<name>` when it is an existing folder outside the source tree.
@@ -105,17 +105,17 @@ mod tests {
         ];
         assert_eq!(
             dir(&all).unwrap(),
-            Path::new("/local").join("larp").join("cache")
+            Path::new("/local").join("mano").join("cache")
         );
         assert_eq!(
             dir(&all[..2]).unwrap(),
-            Path::new("/xdg").join("larp").join("cache")
+            Path::new("/xdg").join("mano").join("cache")
         );
         assert_eq!(
             dir(&all[..1]).unwrap(),
             Path::new("/home/u")
                 .join(".cache")
-                .join("larp")
+                .join("mano")
                 .join("cache")
         );
         assert_eq!(dir(&[]), None);
@@ -134,7 +134,7 @@ mod tests {
             .unwrap(),
             Path::new("/home/u")
                 .join(".cache")
-                .join("larp")
+                .join("mano")
                 .join("cache")
         );
         assert_eq!(dir(&[("XDG_CACHE_HOME", "")]), None);

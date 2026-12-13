@@ -498,6 +498,7 @@ pub(crate) fn gather(
     list: &HostList,
     render: [u32; 2],
     flags: u32,
+    jitter: [f32; 2],
     color: Option<&ID3D12Resource>,
 ) -> Option<Guides> {
     if !ready() {
@@ -583,12 +584,29 @@ pub(crate) fn gather(
             .specular_motion
             .and_then(|slot| slot_tex(slot, "specular motion vectors").ok())
             .filter(|t| matches!(unsafe { t.GetDesc() }.Format.0, 16 | 34));
-        let made = match convert::record(list, render, convert::Kinds::of(map), &inputs, hit_tex.as_ref(), color, view) {
+        let hit_passthrough = hit_tex.as_ref().is_some_and(|t| {
+            // SAFETY: live texture.
+            let desc = unsafe { t.GetDesc() };
+            desc.Width == u64::from(render[0]) && desc.Height == render[1] && desc.Format.0 == 54
+        });
+        let made = match convert::record(
+            list,
+            render,
+            convert::Kinds::of(map),
+            &inputs,
+            hit_tex.as_ref(),
+            !hit_passthrough,
+            color,
+            view,
+            jitter,
+        ) {
             Ok(m) => m,
             Err(why) => return fallback(&why),
         };
-        // The hit distance and reactive mask are made only where their input is.
+        // The hit distance and reactive mask are made only where their input is;
+        // full-res R16F hit distance is passed through directly without a redundant copy.
         let convert::Outputs { albedo, specular, normals, hit, reactive } = made;
+        let hit = if hit_passthrough { hit_tex } else { hit };
         return Some(Guides {
             albedo,
             specular,

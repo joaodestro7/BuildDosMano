@@ -6058,7 +6058,7 @@ impl State {
                 crate::rr::note_view(&words);
             }
         }
-        if p.stages.iter().any(|s| s.shader.hash == "63381c3250b287fa")
+        if p.stages.iter().any(|s| matches!(s.shader.hash.as_str(), "63381c3250b287fa" | "ff6fdf23ce0b9048"))
             && let Some(resource) = self.resolve_table_resource(true, 1, 56)
         {
             crate::rr::note_hit_distance(resource);

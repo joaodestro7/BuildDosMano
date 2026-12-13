@@ -58,7 +58,7 @@ impl Kinds {
 }
 
 const SOURCE: &str = r#"
-#define RS "RootConstants(num32BitConstants=16, b0), DescriptorTable(SRV(t0, numDescriptors=6), UAV(u0, numDescriptors=5))"
+#define RS "RootConstants(num32BitConstants=18, b0), DescriptorTable(SRV(t0, numDescriptors=6), UAV(u0, numDescriptors=5))"
 cbuffer Constants : register(b0) {
     uint width;
     uint height;
@@ -70,6 +70,8 @@ cbuffer Constants : register(b0) {
     float scale_y;
     float3 back;
     uint flags;
+    float jitter_x;
+    float jitter_y;
 };
 Texture2D<float4> albedo_in : register(t0);
 Texture2D<float4> normals_in : register(t1);
@@ -116,59 +118,98 @@ float3 EnvBRDFApprox2(float3 SpecularColor, float alpha, float NoV) {
     return mad(SpecularColor, max(0, scale), max(0, bias));
 }
 
+float sample_hit(uint2 px) {
+    uint2 hit_size;
+    hit_in.GetDimensions(hit_size.x, hit_size.y);
+    if (hit_size.x == width && hit_size.y == height) {
+        float h = hit_in[px];
+        return (isfinite(h) && h > 0.0) ? h : 0.0;
+    }
+    float2 pos = (float2(px) + 0.5) * float2(hit_size) / float2(width, height) - 0.5;
+    int2 base = int2(floor(pos));
+    float2 f = saturate(pos - float2(base));
+    int2 lim = int2(hit_size) - 1;
+    int2 p00 = clamp(base, int2(0, 0), lim);
+    int2 p10 = clamp(base + int2(1, 0), int2(0, 0), lim);
+    int2 p01 = clamp(base + int2(0, 1), int2(0, 0), lim);
+    int2 p11 = clamp(base + int2(1, 1), int2(0, 0), lim);
+    float h00 = hit_in[p00];
+    float h10 = hit_in[p10];
+    float h01 = hit_in[p01];
+    float h11 = hit_in[p11];
+    float w00 = (1.0 - f.x) * (1.0 - f.y) * ((isfinite(h00) && h00 > 0.0) ? 1.0 : 0.0);
+    float w10 = f.x * (1.0 - f.y) * ((isfinite(h10) && h10 > 0.0) ? 1.0 : 0.0);
+    float w01 = (1.0 - f.x) * f.y * ((isfinite(h01) && h01 > 0.0) ? 1.0 : 0.0);
+    float w11 = f.x * f.y * ((isfinite(h11) && h11 > 0.0) ? 1.0 : 0.0);
+    float wsum = w00 + w10 + w01 + w11;
+    return wsum > 0.0 ? (h00 * w00 + h10 * w10 + h01 * w01 + h11 * w11) / wsum : 0.0;
+}
+
 [RootSignature(RS)]
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if (id.x >= width || id.y >= height) {
         return;
     }
+    float hit_val = 0.0;
+    if ((flags & 5u) != 0u) {
+        hit_val = sample_hit(id.xy);
+    }
     if ((flags & 1u) != 0u) {
-        uint2 hit_size;
-        hit_in.GetDimensions(hit_size.x, hit_size.y);
-        hit_out[id.xy] = hit_in[min(id.xy * hit_size / uint2(width, height), hit_size - 1)];
+        hit_out[id.xy] = hit_val;
+    }
+    float4 normal_texel = normals_in[id.xy];
+    float3 albedo = albedo_in[id.xy].rgb;
+    float3 specular = specular_in[id.xy].rgb;
+#if OCT24
+    bool unwritten = !any(normal_texel) && !any(albedo) && !any(specular);
+#else
+    bool unwritten = !any(normal_texel.rgb) && !any(albedo) && !any(specular);
+#endif
+    float roughness = 1.0;
+    if (unwritten) {
+        albedo_out[id.xy] = float4(UNWRITTEN, UNWRITTEN, UNWRITTEN, 1.0);
+        specular_out[id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+        normals_out[id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+    } else {
+#if OCT24
+        float3 n = oct24(normal_texel.gba);
+#else
+        float3 n = normal_texel.rgb;
+#endif
+        float length_squared = dot(n, n);
+        n = length_squared > 1e-12 ? n * rsqrt(length_squared) : float3(0.0, 0.0, 1.0);
+        roughness = saturate(rough_in[id.xy][ROUGH_CHANNEL]);
+#if GLOSS
+        roughness = 1.0 - roughness;
+#endif
+#if SPECULAR == 2
+        float3 x2 = specular * specular;
+        specular = x2 * (2.0 - x2);
+#endif
+        float n_dot_v = nov;
+        if (camera != 0) {
+            float2 ndc = float2(((float)id.x + 0.5 + jitter_x) / width * 2.0 - 1.0, 1.0 - ((float)id.y + 0.5 + jitter_y) / height * 2.0);
+            float3 ray = normalize(ndc.x / scale_x * right + ndc.y / scale_y * up - back);
+            n_dot_v = dot(n, -ray);
+        }
+#if SPECULAR != 0
+        specular = EnvBRDFApprox2(specular, roughness * roughness, n_dot_v);
+#endif
+        albedo_out[id.xy] = float4(albedo, 1.0);
+        specular_out[id.xy] = float4(specular, 1.0);
+        normals_out[id.xy] = float4(n, roughness);
     }
     if ((flags & 2u) != 0u) {
         float3 c = color_in[id.xy].rgb;
         float3 safe = all(isfinite(c)) ? max(c, 0.0) : float3(0.0, 0.0, 0.0);
         float luma = dot(safe, float3(0.2126, 0.7152, 0.0722));
-        reactive_out[id.xy] = saturate((luma - 4.0) / 12.0) * 0.85;
+        float reactive = saturate((luma - 4.0) / 12.0) * 0.85;
+        if (!unwritten && hit_val > 0.0) {
+            reactive *= lerp(0.25, 1.0, smoothstep(0.05, 0.45, roughness));
+        }
+        reactive_out[id.xy] = reactive;
     }
-    float4 normal_texel = normals_in[id.xy];
-    float3 albedo = albedo_in[id.xy].rgb;
-    float3 specular = specular_in[id.xy].rgb;
-    if (!any(normal_texel.rgb) && !any(albedo) && !any(specular)) {
-        albedo_out[id.xy] = float4(UNWRITTEN, UNWRITTEN, UNWRITTEN, 1.0);
-        specular_out[id.xy] = float4(0.0, 0.0, 0.0, 1.0);
-        normals_out[id.xy] = float4(0.0, 0.0, 0.0, 0.0);
-        return;
-    }
-#if OCT24
-    float3 n = oct24(normal_texel.gba);
-#else
-    float3 n = normal_texel.rgb;
-#endif
-    float length_squared = dot(n, n);
-    n = length_squared > 1e-12 ? n * rsqrt(length_squared) : float3(0.0, 0.0, 1.0);
-    float roughness = saturate(rough_in[id.xy][ROUGH_CHANNEL]);
-#if GLOSS
-    roughness = 1.0 - roughness;
-#endif
-#if SPECULAR == 2
-    float3 x2 = specular * specular;
-    specular = x2 * (2.0 - x2);
-#endif
-    float n_dot_v = nov;
-    if (camera != 0) {
-        float2 ndc = float2(((float)id.x + 0.5) / width * 2.0 - 1.0, 1.0 - ((float)id.y + 0.5) / height * 2.0);
-        float3 ray = normalize(ndc.x / scale_x * right + ndc.y / scale_y * up - back);
-        n_dot_v = dot(n, -ray);
-    }
-#if SPECULAR != 0
-    specular = EnvBRDFApprox2(specular, roughness * roughness, n_dot_v);
-#endif
-    albedo_out[id.xy] = float4(albedo, 1.0);
-    specular_out[id.xy] = float4(specular, 1.0);
-    normals_out[id.xy] = float4(n, roughness);
 }
 "#;
 
@@ -522,10 +563,37 @@ fn make_views(
 /// The outputs in the order of the shader's `u0..u4`.
 const GUIDES: [Guide; 5] = [Guide::Albedo, Guide::Specular, Guide::Normals, Guide::Hit, Guide::Reactive];
 
-fn constants(render: [u32; 2], view: Option<super::View>, hit: bool, reactive: bool) -> [u32; 16] {
+fn constants(
+    render: [u32; 2],
+    view: Option<super::View>,
+    write_hit: bool,
+    reactive: bool,
+    has_hit: bool,
+    jitter: [f32; 2],
+) -> [u32; 18] {
     let camera = view.filter(|v| v.scale[0] > 0.0 && v.scale[1] > 0.0);
-    let flags = u32::from(hit) | (u32::from(reactive) << 1);
-    let mut words = [render[0], render[1], NOV.to_bits(), u32::from(camera.is_some()), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flags];
+    let flags = u32::from(write_hit) | (u32::from(reactive) << 1) | (u32::from(has_hit) << 2);
+    let j = jitter.map(|v| if v.is_finite() { v.clamp(-0.5, 0.5) } else { 0.0 });
+    let mut words = [
+        render[0],
+        render[1],
+        NOV.to_bits(),
+        u32::from(camera.is_some()),
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        flags,
+        j[0].to_bits(),
+        j[1].to_bits(),
+    ];
     if let Some(v) = camera {
         for (row, axis) in v.view_to_world.iter().take(3).enumerate() {
             words[4 + row * 4..7 + row * 4].copy_from_slice(&[axis[0], axis[1], axis[2]].map(f32::to_bits));
@@ -540,25 +608,29 @@ fn barriers_for(outputs: &[Option<&ID3D12Resource>; 5]) -> (SmallVec<[Texture; 5
     outputs.iter().flatten().map(|t| srv_to_uav_around(t)).map(|[to_uav, to_srv]| (to_uav, to_srv)).unzip()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn record(
     list: &HostList,
     render: [u32; 2],
     kinds: Kinds,
     inputs: &[Input<'_>; 4],
     hit: Option<&ID3D12Resource>,
+    write_hit: bool,
     color: Option<&ID3D12Resource>,
     view: Option<super::View>,
+    jitter: [f32; 2],
 ) -> Result<Outputs, String> {
     let Some(host) = crate::host::host() else {
         return Err("host device unavailable".to_owned());
     };
     let made = made(&host.device, kinds)?;
-    let outputs = targets(&host.device, render, [hit.is_some(), color.is_some()])?;
+    let write_hit = hit.is_some() && write_hit;
+    let outputs = targets(&host.device, render, [write_hit, color.is_some()])?;
     let present = [Some(&outputs.albedo), Some(&outputs.specular), Some(&outputs.normals), outputs.hit.as_ref(), outputs.reactive.as_ref()];
     let (heap, slot) =
         views_slot(list, &host.device).map_err(|e| format!("failed creating RR guide descriptor heap: {e}"))?;
     let table = make_views(&host.device, &heap, slot, inputs, hit, color, &present);
-    let words = constants(render, view, hit.is_some(), color.is_some());
+    let words = constants(render, view, write_hit, color.is_some(), hit.is_some(), jitter);
     for tex in present.iter().flatten() {
         list.keep(*tex);
     }
@@ -572,7 +644,7 @@ pub(super) fn record(
         list.list.SetDescriptorHeaps(&[Some(heap.clone())]);
         list.list.SetComputeRootSignature(&made.root);
         list.list.SetPipelineState(&made.pso);
-        list.list.SetComputeRoot32BitConstants(0, 16, words.as_ptr().cast(), 0);
+        list.list.SetComputeRoot32BitConstants(0, 18, words.as_ptr().cast(), 0);
         list.list.SetComputeRootDescriptorTable(1, table);
         list.list.Dispatch(render[0].div_ceil(GROUP), render[1].div_ceil(GROUP), 1);
     }
@@ -730,8 +802,8 @@ mod tests {
         let inputs: [Input<'_>; 4] = std::array::from_fn(|i| Input { texture: &textures[i], view_format: 0 });
         let kinds = Kinds::of(&Map::parse(super::super::BUILT_IN).unwrap());
         let list = host.new_list().unwrap();
-        let first = record(&list, size, kinds, &inputs, None, None, None).unwrap();
-        let second = record(&list, size, kinds, &inputs, None, Some(&textures[0]), None).unwrap();
+        let first = record(&list, size, kinds, &inputs, None, true, None, None, [0.0, 0.0]).unwrap();
+        let second = record(&list, size, kinds, &inputs, None, true, Some(&textures[0]), None, [0.0, 0.0]).unwrap();
         assert!(first.hit.is_none() && first.reactive.is_none());
         assert!(second.reactive.is_some(), "a colour input makes the reactive mask");
         assert_eq!(first.albedo, second.albedo, "the guides are kept, not made again");
@@ -797,5 +869,19 @@ mod tests {
         let third = fill_counted(&mut held, [2560, 1440], [true, false], &mut made);
         assert_eq!(made.last(), Some(&Guide::Hit), "the hit target of the old size went with it");
         assert_ne!(third.hit, first.hit);
+    }
+
+    #[test]
+    fn constants_pack_flags_and_clamped_jitter() {
+        let w = constants([1920, 1080], None, false, true, true, [0.75, f32::NAN]);
+        assert_eq!(w[15], 0b110, "reactive + has_hit without hit_out write");
+        assert_eq!(f32::from_bits(w[16]), 0.5);
+        assert_eq!(f32::from_bits(w[17]), 0.0);
+    }
+
+    #[test]
+    fn unwritten_pixels_output_roughness_one_and_check_oct24_alpha() {
+        assert!(SOURCE.contains("!any(normal_texel) && !any(albedo) && !any(specular)"));
+        assert!(SOURCE.contains("normals_out[id.xy] = float4(0.0, 0.0, 0.0, 1.0);"));
     }
 }

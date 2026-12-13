@@ -355,7 +355,7 @@ mod tests {
         use clap::Parser;
         let parse = |args: &[&str]| {
             crate::Cli::try_parse_from(
-                ["vodka", "prepare-shaders"]
+                ["launcherdosmano", "prepare-shaders"]
                     .into_iter()
                     .chain(args.iter().copied()),
             )
