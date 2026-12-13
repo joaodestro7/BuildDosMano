@@ -2349,7 +2349,8 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
     C[C_CALL_BUILDS].fetch_add(1, Ordering::Relaxed);
     // Every description's scratch address (+0x28): each build's range ends where the next of
     // the call begins.
-    let scratches: Vec<u64> = (0..count).map(|i| read::<u64>(descs as u64 + i * 80 + 0x28).unwrap_or(0)).collect();
+    let mut inline = [0; 16];
+    let scratches = build_scratch_addresses(descs as u64, count, &mut inline);
     let ordered_scratches = ordered_scratch_addresses(&scratches);
     let mut jobs = Vec::new();
     for i in 0..count {
@@ -2373,7 +2374,9 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
                 None => (job.info.ResultDataMaxSizeInBytes, "a build"),
             };
             let Some(placement) = placed(dest, need, job.top, what) else { continue };
-            let Some(scratch) = title_scratch(dest, scratches[i as usize], &ordered_scratches) else { continue };
+            let Some(scratch) = title_scratch(dest, scratches[i as usize], &ordered_scratches, i as usize) else {
+                continue;
+            };
             if let Placement::Block(block, span) = placement {
                 job.block = Some(block);
                 job.span = span.map(|s| (s, need));
@@ -2396,7 +2399,7 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
 /// reuse the buffer the title puts an unordered access barrier, as on the console. Refused,
 /// counted (the record at `dest` ends), when the description names no scratch, the address
 /// is in no memory the card owns, or its host address is not on 256 bytes.
-fn title_scratch(dest: u64, at: u64, all: &[u64]) -> Option<(u64, u64, ID3D12Resource)> {
+fn title_scratch(dest: u64, at: u64, all: &[u64], index: usize) -> Option<(u64, u64, ID3D12Resource)> {
     let refuse = |why: usize| {
         C[why].fetch_add(1, Ordering::Relaxed);
         map().as_mut().and_then(|m| gone(m, dest));
@@ -2416,7 +2419,7 @@ fn title_scratch(dest: u64, at: u64, all: &[u64]) -> Option<(u64, u64, ID3D12Res
         return refuse(C_SCRATCH_NOT_OWNED);
     };
     let left = copy.left(at);
-    let range = scratch_range(all, at, left);
+    let range = scratch_range(all, at, left, index);
     let gpu = copy.gpu(at);
     // D3D12 wants a build's scratch on 256 bytes; the title's are (its cursor steps by 256 from
     // its buffer's start), so the host's are when the copy begins where the title's buffer does.
@@ -2428,6 +2431,39 @@ fn title_scratch(dest: u64, at: u64, all: &[u64]) -> Option<(u64, u64, ID3D12Res
     Some((gpu, range, resource))
 }
 
+// Keep the descriptor order for indexing jobs, including failed reads.
+fn build_scratch_addresses(descs: u64, count: u64, inline: &mut [u64]) -> std::borrow::Cow<'_, [u64]> {
+    let addresses = (0..count).map(|i| read::<u64>(descs + i * 80 + 0x28).unwrap_or(0));
+    if let Some(short) = inline.get_mut(..count as usize) {
+        for (slot, at) in short.iter_mut().zip(addresses) {
+            *slot = at;
+        }
+        std::borrow::Cow::Borrowed(short)
+    } else {
+        std::borrow::Cow::Owned(addresses.collect())
+    }
+}
+
+#[test]
+fn scratch_addresses_keep_descriptor_order_across_inline_capacity() {
+    for count in [0usize, 1, 15, 16, 17, 64] {
+        let mut records = vec![0u8; count * 80 + 1];
+        let expected: Vec<u64> = (0..count).map(|i| [0x4000u64, 0x1000, 0, 0x1000][i % 4]).collect();
+        for (record, address) in records[1..].chunks_exact_mut(80).zip(&expected) {
+            record[0x28..0x30].copy_from_slice(&address.to_le_bytes());
+        }
+        let mut inline = [0; 16];
+        let addresses = build_scratch_addresses(records[1..].as_ptr() as u64, count as u64, &mut inline);
+        assert_eq!(matches!(addresses, std::borrow::Cow::Owned(_)), count > 16);
+        assert_eq!(addresses.as_ref(), expected);
+        let sorted = ordered_scratch_addresses(&addresses);
+        for (index, &at) in addresses.iter().enumerate() {
+            let next = expected.iter().copied().filter(|&x| x > at).min();
+            assert_eq!(scratch_range(&sorted, at, 0x5000, index), next.map_or(0x5000, |x| x - at));
+        }
+    }
+}
+
 fn ordered_scratch_addresses(addresses: &[u64]) -> std::borrow::Cow<'_, [u64]> {
     if addresses.is_sorted() {
         return std::borrow::Cow::Borrowed(addresses);
@@ -2437,7 +2473,16 @@ fn ordered_scratch_addresses(addresses: &[u64]) -> std::borrow::Cow<'_, [u64]> {
     std::borrow::Cow::Owned(sorted)
 }
 
-fn scratch_range(sorted: &[u64], at: u64, left: u64) -> u64 {
+fn scratch_range(sorted: &[u64], at: u64, left: u64, index: usize) -> u64 {
+    // Descriptors usually arrive in address order. Only use the neighbour
+    // when the sorted position matches and it ends this run of equal starts.
+    if sorted.get(index) == Some(&at) {
+        match sorted.get(index + 1) {
+            None => return left,
+            Some(&next) if next > at => return (next - at).min(left),
+            _ => {}
+        }
+    }
     let after = sorted.partition_point(|&address| address <= at);
     sorted.get(after).map_or(left, |&next| (next - at).min(left))
 }
@@ -2447,10 +2492,14 @@ fn scratch_range(sorted: &[u64], at: u64, left: u64) -> u64 {
 /// then the info type). Asks of another type are counted and not answered (the first of each
 /// type said once).
 fn post_asks(d: u64) -> Vec<u64> {
-    let (Some(n), Some(at)) = (read::<u32>(d + 0x30), read::<u64>(d + 0x38)) else { return Vec::new() };
+    let Some(n) = read::<u32>(d + 0x30).filter(|&n| n != 0) else { return Vec::new() };
+    let Some(at) = read::<u64>(d + 0x38).filter(|&at| at != 0) else { return Vec::new() };
     let mut asks = Vec::new();
     for p in 0..u64::from(n.min(16)) {
-        let (Some(dest), Some(kind)) = (read::<u64>(at + p * 16), read::<u32>(at + p * 16 + 8)) else { continue };
+        // Read exactly the destination and type together, excluding the four padding bytes.
+        let Some(entry) = at.checked_add(p * 16) else { break };
+        let Some([lo, hi, kind]) = read::<[u32; 3]>(entry) else { continue };
+        let dest = u64::from(lo) | (u64::from(hi) << 32);
         if dest == 0 {
             continue;
         }
@@ -2473,6 +2522,31 @@ fn post_asks(d: u64) -> Vec<u64> {
         }
     }
     asks
+}
+
+#[test]
+fn post_asks_preserve_request_order_stride_and_limit() {
+    let mut desc = [0u8; 80];
+    let mut entries = [0xffu8; 1 + 17 * 16];
+    let at = entries[1..].as_ptr() as u64;
+    desc[0x38..0x40].copy_from_slice(&at.to_le_bytes());
+    let d = desc.as_ptr() as u64;
+    assert!(post_asks(d).is_empty());
+
+    let kind = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_COMPACTED_SIZE.0 as u32;
+    let mut expected = Vec::new();
+    for (i, entry) in entries[1..].chunks_exact_mut(16).enumerate() {
+        let dest = if i == 3 { 0 } else { 0x1234_5678_0000_0000u64 + i as u64 * 8 };
+        entry[..8].copy_from_slice(&dest.to_le_bytes());
+        entry[8..12].copy_from_slice(&kind.to_le_bytes());
+        if i < 16 && dest != 0 {
+            expected.push(dest);
+        }
+    }
+    desc[0x30..0x34].copy_from_slice(&17u32.to_le_bytes());
+    assert_eq!(post_asks(desc.as_ptr() as u64), expected);
+    desc[0x38..0x40].fill(0);
+    assert!(post_asks(desc.as_ptr() as u64).is_empty());
 }
 
 /// Answers compacted-size requests on the same submission without recording a BVH build.
@@ -2935,12 +3009,35 @@ struct Header {
     descs: u64,
 }
 
+// Plain integer fields only. The size checks below rule out padding, so
+// each record can be copied with one guarded read, even at an unaligned source.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct BuildInput {
+    kind: u32,
+    flags: u32,
+    count: u32,
+    layout: u32,
+    descs: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct TriangleInput {
+    transform: u64,
+    index_format: u32,
+    vertex_format: u32,
+    indices: u32,
+    vertices: u32,
+    ib: u64,
+    vb: u64,
+    stride_word: u64,
+}
+
+const _: () = assert!(size_of::<BuildInput>() == 24 && size_of::<TriangleInput>() == 48);
+
 fn header(at: u64) -> Result<Header, Refusal> {
-    let (Some(kind), Some(flags), Some(count), Some(layout), Some(descs)) =
-        (read::<u32>(at), read::<u32>(at + 4), read::<u32>(at + 8), read::<u32>(at + 12), read::<u64>(at + 16))
-    else {
-        return Err(Refusal::Unreadable);
-    };
+    let BuildInput { kind, flags, count, layout, descs } = read(at).ok_or(Refusal::Unreadable)?;
     if count > 0 && layout != 0 {
         return Err(Refusal::Layout);
     }
@@ -2976,17 +3073,13 @@ struct Described {
 /// field is not 0, an index buffer where there is an index format, a vertex buffer where there
 /// are vertices) is `stand_in` here, the others 0.
 fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
-    let r = |at: u64| read::<u32>(at).ok_or(Refusal::Unreadable);
-    let r64 = |at: u64| read::<u64>(at).ok_or(Refusal::Unreadable);
-    if r(g)? != 0 {
+    // Reject procedural entries before touching the triangle-specific fields.
+    if read::<u32>(g).ok_or(Refusal::Unreadable)? != 0 {
         return Err(Refusal::Procedural);
     }
-    let flags = r(g + 4)?;
-    let transform = r64(g + 8)?;
-    let (index_format, vertex_format) = (r(g + 16)?, r(g + 20)?);
-    let (indices, vertices) = (r(g + 24)?, r(g + 28)?);
-    let (ib, vb) = (r64(g + 32)?, r64(g + 40)?);
-    let stride_word = r64(g + 48)?;
+    let flags = read::<u32>(g + 4).ok_or(Refusal::Unreadable)?;
+    let TriangleInput { transform, index_format, vertex_format, indices, vertices, ib, vb, stride_word } =
+        read(g + 8).ok_or(Refusal::Unreadable)?;
     // The console's stride is the low 15 bits; bit 15 swaps corners 0 and 2 of a packed
     // index buffer's triangles.
     let stride = stride_word & 0x7FFF;
@@ -3024,6 +3117,42 @@ fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
         },
     };
     Ok(Described { desc, index_format, vertex_format, transform, indices, vertices, ib, vb, stride, swap })
+}
+
+#[cfg(test)]
+mod input_record_tests {
+    use super::*;
+
+    #[test]
+    fn unaligned_build_header_keeps_full_addresses_and_layout_rules() {
+        let mut data = [0u8; 25];
+        data[5..9].copy_from_slice(&0xffu32.to_le_bytes());
+        data[13..17].copy_from_slice(&1u32.to_le_bytes());
+        let address = 0x1234_5678_90ab_cdefu64;
+        data[17..].copy_from_slice(&address.to_le_bytes());
+        let h = header(data[1..].as_ptr() as u64).unwrap();
+        assert!(h.top);
+        assert_eq!((h.flags, h.count, h.descs), (0x3f, 0, address));
+        data[9] = 1;
+        assert_eq!(header(data[1..].as_ptr() as u64).err(), Some(Refusal::Layout));
+        assert_eq!(header(0).err(), Some(Refusal::Unreadable));
+    }
+
+    #[test]
+    fn triangle_fields_keep_console_offsets_and_format_conversion() {
+        let words = [0u32, 7, 1, 2, 53, 16, 11, 19, 3, 4, 5, 6, 0x8008, 0];
+        let d = describe(words.as_ptr() as u64, 512).unwrap();
+        assert_eq!((d.transform, d.ib, d.vb), (0x2_00000001, 0x4_00000003, 0x6_00000005));
+        assert_eq!((d.index_format, d.vertex_format, d.indices, d.vertices), (53, 16, 11, 19));
+        assert_eq!((d.stride, d.swap, d.desc.Flags.0), (8, true, 3));
+        // SAFETY: describe produced a triangle descriptor.
+        let tri = unsafe { d.desc.Anonymous.Triangles };
+        assert_eq!((tri.IndexCount, tri.VertexCount, tri.VertexBuffer.StrideInBytes), (9, 19, 12));
+        assert_eq!((tri.Transform3x4, tri.IndexBuffer, tri.VertexBuffer.StartAddress), (512, 512, 512));
+        let procedural = 1u32;
+        assert_eq!(describe(&raw const procedural as u64, 0).err(), Some(Refusal::Procedural));
+        assert_eq!(describe(0, 0).err(), Some(Refusal::Unreadable));
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -4005,21 +4134,20 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     };
     // SAFETY: a live buffer.
     let base = scratch.as_ref().map_or(0, |s| unsafe { s.GetGPUVirtualAddress() });
-    // If a preparation pass started this batch, it already ordered prior
-    // title work. The output transitions above order the decoded build inputs.
-    let mut before = Vec::new();
-    if !passes {
-        // Scoped to the destination resources the builds write (and to the
-        // layer's scratch, when it is ours); global only if none is known.
-        before.extend(uav_barriers_or_global(build_resources.iter().chain(scratch.iter())));
-    }
-    if let Some(p) = &post {
-        before.push(transition(&p.resource, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
-    }
+    // The destinations and our scratch stay live and unchanged for the whole
+    // batch. Reuse their barriers at every split and after the last build.
+    let mut barriers = uav_barriers_or_global(build_resources.iter().chain(scratch.iter()));
+    let scoped_len = barriers.len();
+    let before = before_builds(
+        &mut barriers,
+        passes,
+        post.as_ref().map(|p| transition(&p.resource, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)),
+    );
     if !before.is_empty() {
         // SAFETY: an open list; the post-build buffer starts in common.
-        unsafe { l4.ResourceBarrier(&before) };
+        unsafe { l4.ResourceBarrier(before) };
     }
+    barriers.truncate(scoped_len);
     l.note_rt_write();
     l.used_pipeline_static("[layer: host ray-tracing builds]");
     // The copies of the positions, from what the builds read.
@@ -4033,6 +4161,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     unsafe {
         // (the post-build buffer's GPU address: a live buffer)
         let post_gpu = post.as_ref().map_or(0, |p| p.resource.GetGPUVirtualAddress());
+        let mut between_buf: Option<Vec<D3D12_RESOURCE_BARRIER>> = None;
         let mut batch = (descs.len() > 1).then(BuildBatch::default);
         for ((desc, k, slot), (at, scratch_size, result_size)) in descs.iter_mut().zip(build_memory) {
             desc.ScratchAccelerationStructureData = match at {
@@ -4048,7 +4177,12 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                     scratch_size,
                 )
             }) {
-                l4.ResourceBarrier(&build_barriers(&build_resources, scratch.as_ref(), &title_scratches));
+                let split = if title_scratches.is_empty() {
+                    &barriers[..]
+                } else {
+                    between_buf.get_or_insert_with(|| build_barriers(&build_resources, scratch.as_ref(), &title_scratches))
+                };
+                l4.ResourceBarrier(split);
             }
             let info = slot.map(|s| D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC {
                 DestBuffer: post_gpu + 8 * u64::from(s),
@@ -4058,11 +4192,10 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
         }
         // Scoped to the built structures (and the layer's scratch, when ours):
         // their writes are what later ray tracing and copies read.
-        let mut after = uav_barriers_or_global(build_resources.iter().chain(scratch.iter()));
         if let Some(p) = &post {
-            after.push(transition(&p.resource, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE));
+            barriers.push(transition(&p.resource, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE));
         }
-        l4.ResourceBarrier(&after);
+        l4.ResourceBarrier(&barriers);
     }
     for (dest, resource, gpu, span, holds) in &tops {
         shown_built(l, *dest, resource, *gpu, span, holds);
@@ -4143,7 +4276,7 @@ impl BuildBatch {
 
 #[cfg(test)]
 mod uav_barrier_tests {
-    use super::{build_barriers, scoped_uav_barriers, uav_barrier, uav_barriers_or_global};
+    use super::{before_builds, build_barriers, scoped_uav_barriers, uav_barrier, uav_barriers_or_global};
     use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_BARRIER, D3D12_RESOURCE_BARRIER_TYPE_UAV, ID3D12Resource};
 
     /// Whether `barrier` is the global UAV barrier (`pResource` null).
@@ -4167,6 +4300,25 @@ mod uav_barrier_tests {
         assert_eq!(no_scratch.len(), 1);
         assert!(is_global(&no_scratch[0]));
     }
+
+    #[test]
+    fn preparation_skips_only_the_initial_uavs_and_never_replays_the_transition() {
+        for prepared in [false, true] {
+            for post in [false, true] {
+                let mut barriers = vec![uav_barrier(), uav_barrier()];
+                let scoped_len = barriers.len();
+                let before = before_builds(&mut barriers, prepared, post.then(D3D12_RESOURCE_BARRIER::default));
+                let uavs = if prepared { 0 } else { 2 };
+                assert_eq!(before.len(), uavs + usize::from(post));
+                if post {
+                    assert_ne!(before.last().unwrap().Type, D3D12_RESOURCE_BARRIER_TYPE_UAV);
+                }
+                barriers.truncate(scoped_len);
+                assert_eq!(barriers.len(), 2);
+                assert!(barriers.iter().all(|b| b.Type == D3D12_RESOURCE_BARRIER_TYPE_UAV));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -4180,9 +4332,9 @@ mod build_batch_tests {
     fn scratch_ranges_follow_address_order_and_ignore_duplicate_starts() {
         let inputs = [0x5000, 0x1000, 0, 0x1100, 0x1000];
         let sorted = ordered_scratch_addresses(&inputs);
-        assert_eq!(scratch_range(&sorted, 0x1000, 0x1000), 0x100);
-        assert_eq!(scratch_range(&sorted, 0x1100, 0x200), 0x200);
-        assert_eq!(scratch_range(&sorted, 0x5000, 0x800), 0x800);
+        assert_eq!(scratch_range(&sorted, 0x1000, 0x1000, 1), 0x100);
+        assert_eq!(scratch_range(&sorted, 0x1100, 0x200, 3), 0x200);
+        assert_eq!(scratch_range(&sorted, 0x5000, 0x800, 0), 0x800);
         assert_eq!(inputs[0], 0x5000);
         assert!(matches!(ordered_scratch_addresses(&sorted), std::borrow::Cow::Borrowed(_)));
     }
@@ -4699,6 +4851,20 @@ fn scoped_uav_barriers<'a>(resources: impl IntoIterator<Item = &'a ID3D12Resourc
 fn uav_barriers_or_global<'a>(resources: impl IntoIterator<Item = &'a ID3D12Resource>) -> Vec<D3D12_RESOURCE_BARRIER> {
     let barriers = scoped_uav_barriers(resources);
     if barriers.is_empty() { vec![uav_barrier()] } else { barriers }
+}
+
+/// A preparation pass already ordered prior work. In that case only the
+/// optional post-build buffer transition belongs in the first call.
+fn before_builds(
+    barriers: &mut Vec<D3D12_RESOURCE_BARRIER>,
+    prepared: bool,
+    post: Option<D3D12_RESOURCE_BARRIER>,
+) -> &[D3D12_RESOURCE_BARRIER] {
+    let start = if prepared { barriers.len() } else { 0 };
+    if let Some(transition) = post {
+        barriers.push(transition);
+    }
+    &barriers[start..]
 }
 
 /// The UAV barriers that must precede a build whose batch cannot overlap

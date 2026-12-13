@@ -4732,17 +4732,6 @@ fn inflight_tickets_landed(plans: &[&CardPlan]) {
     }
 }
 
-/// Of the line's things in order (a flight: its host queue and the value
-/// signalled on that queue's fence behind it; a write or a signal behind a
-/// flight: `None`): how many, from the front, can be landed when the card
-/// has reached `completed` on each queue's fence: everything ahead of the
-/// first flight it has not run. A later flight never lands before an
-/// earlier one, whichever queue each ran on, and what follows a flight (its
-/// bottom-of-pipe writes, signals) never before the flight.
-fn landable(line: &[Option<(usize, u64)>], completed: [u64; 2]) -> usize {
-    line.iter().position(|f| f.is_some_and(|(q, f)| f > completed[q])).unwrap_or(line.len())
-}
-
 /// For one plan of copies in the card's memory, with [`late`]: `flags`
 /// holds, for every piece of every range of the plan, the copy, the
 /// piece's number in the copy and whether the compare flagged it there (or
@@ -4764,7 +4753,7 @@ fn flagged_pieces(flags: &[(usize, u32, bool)]) -> std::collections::HashSet<(us
 /// descriptor slots, upload
 /// memory and scratch chunks are held until then, and a frame's lists held
 /// all at once ran the slots out before.
-const LATE_MOST: usize = 256;
+const LATE_MOST: usize = 512;
 
 /// Per host copy, the ranges a submission's shaders may write, as declared
 /// (address, end).
@@ -5375,16 +5364,53 @@ struct Line {
 // into; touched under the lock.
 unsafe impl Send for Line {}
 
-static LINE: Mutex<Line> = Mutex::new(Line {
-    line: Vec::new(),
-    written: Vec::new(),
-    by_copy: Vec::new(),
-    lists: 0,
-    settling: false,
-    poke: false,
-    landed: Vec::new(),
-    in_hand: Vec::new(),
-});
+impl Line {
+    const fn new() -> Self {
+        Self {
+            line: Vec::new(),
+            written: Vec::new(),
+            by_copy: Vec::new(),
+            lists: 0,
+            settling: false,
+            poke: false,
+            landed: Vec::new(),
+            in_hand: Vec::new(),
+        }
+    }
+
+    /// Take everything before the first unfinished flight, including writes and
+    /// signals behind completed flights. Neither queue can pass the other.
+    /// If the front is blocked, return the fence to wait for without taking anything.
+    fn take_ready(&mut self, completed: [u64; 2], items: &mut Vec<Late>) -> Result<(), (usize, u64)> {
+        debug_assert!(!self.line.is_empty() && items.is_empty() && self.in_hand.is_empty());
+        let mut ready = self.line.len();
+        for (i, item) in self.line.iter().enumerate() {
+            if let Late::Run(flight) = item
+                && flight.fence > completed[flight.queue]
+            {
+                if i == 0 {
+                    return Err((flight.queue, flight.fence));
+                }
+                ready = i;
+                break;
+            }
+        }
+        self.settling = true;
+        if ready == self.line.len() {
+            // Give the producers the relay's empty buffer instead of copying every flight.
+            std::mem::swap(&mut self.line, items);
+        } else {
+            items.extend(self.line.drain(..ready));
+        }
+        self.in_hand.extend(items.iter().filter_map(|item| match item {
+            Late::Write(at, what, bytes, _) => Some((*at, *what, *bytes)),
+            _ => None,
+        }));
+        Ok(())
+    }
+}
+
+static LINE: Mutex<Line> = Mutex::new(Line::new());
 /// Told when a flight joins [`LINE`] or it is poked.
 static LINE_MOVED: std::sync::Condvar = std::sync::Condvar::new();
 
@@ -6659,6 +6685,7 @@ fn boost_mmcss_games() -> MmcssGuard {
 /// process ends it.
 fn lander() {
     frame_thread();
+    disable_thread_power_throttling();
     let _mmcss = boost_mmcss_games();
     loop {
         let landed = {
@@ -6771,6 +6798,7 @@ struct RelayFetch {
 /// [`late_helper`].
 fn relay_worker() {
     frame_thread();
+    disable_thread_power_throttling();
     let _mmcss = boost_mmcss_games();
     let Some(host) = host() else {
         return;
@@ -6785,44 +6813,20 @@ fn relay_worker() {
         fail(format_args!("no event for the thread that lands submissions sent ahead"));
     };
     let mut fetch: Option<RelayFetch> = None;
+    let mut items = Vec::new();
     loop {
         let next = {
             let mut line = line();
-            loop {
-                if line.line.is_empty() {
-                    let _noted = crate::stall::doing(crate::stall::Doing::Idle, 0);
-                    line = RELAY_MOVED.wait(line).unwrap_or_else(|e| e.into_inner());
-                    continue;
-                }
-                let fences: Vec<Option<(usize, u64)>> = line
-                    .line
-                    .iter()
-                    .map(|l| match l {
-                        Late::Run(flight) => Some((flight.queue, flight.fence)),
-                        _ => None,
-                    })
-                    .collect();
-                // SAFETY: plain queries.
-                let completed = host.fences.each_ref().map(|f| unsafe { f.GetCompletedValue() });
-                let n = landable(&fences, completed);
-                if n == 0 {
-                    // The first thing is a flight the card has not run.
-                    break Err(fences[0].unwrap_or((crate::queues::GRAPHICS, 0)));
-                }
-                line.settling = true;
-                let items: Vec<Late> = line.line.drain(..n).collect();
-                line.in_hand = items
-                    .iter()
-                    .filter_map(|l| match l {
-                        Late::Write(at, what, bytes, _) => Some((*at, *what, *bytes)),
-                        _ => None,
-                    })
-                    .collect();
-                break Ok(items);
+            while line.line.is_empty() {
+                let _noted = crate::stall::doing(crate::stall::Doing::Idle, 0);
+                line = RELAY_MOVED.wait(line).unwrap_or_else(|e| e.into_inner());
             }
+            // SAFETY: plain queries.
+            let completed = host.fences.each_ref().map(|f| unsafe { f.GetCompletedValue() });
+            line.take_ready(completed, &mut items)
         };
         match next {
-            Ok(items) => host.relay_land(items, &mut fetch),
+            Ok(()) => host.relay_land(&mut items, &mut fetch),
             Err((queue, target)) => {
                 let waiting = std::time::Instant::now();
                 // SAFETY: the flight's queue's fence and this thread's event.
@@ -8601,12 +8605,17 @@ impl Host {
         let mut gpu_holds = Vec::new();
         // Pre-resolve every op's texture index once in O(1) so wave-batched
         // barriers can run without re-hashing or re-allocating.
+        #[derive(Clone, Copy)]
         enum ResolvedOp {
             Upload { op_idx: usize, into: usize },
             GpuUpload { op_idx: usize, into: usize },
             Copy { op_idx: usize, from: usize, into: usize },
         }
-        let mut resolved: Vec<ResolvedOp> = Vec::with_capacity(ops.len());
+        // Visibility-only batches still need final transitions, but no copy scratch.
+        let mut resolved = Vec::new();
+        if ops.iter().any(|op| !matches!(op, Op::Shows { .. })) {
+            resolved.reserve(ops.len());
+        }
         for (op_idx, op) in ops.iter().enumerate() {
             match op {
                 Op::Upload { into, buffer, .. } => {
@@ -8642,13 +8651,15 @@ impl Host {
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
                 let mut barriers = Vec::new();
-                let mut wave_state: Vec<Option<D3D12_RESOURCE_STATES>> = vec![None; seen.len()];
+                let states = if resolved.is_empty() { 0 } else { seen.len() };
+                let mut wave_state: Vec<Option<D3D12_RESOURCE_STATES>> = vec![None; states];
                 let mut wave_touched: Vec<usize> = Vec::new();
-                let mut wave_ops: Vec<ResolvedOp> = Vec::new();
+                // Each wave is a contiguous range of resolved operations.
+                let mut wave_start = 0;
                 let flush_wave = |seen: &mut [Seen],
                                   wave_state: &mut [Option<D3D12_RESOURCE_STATES>],
                                   wave_touched: &mut Vec<usize>,
-                                  wave_ops: &mut Vec<ResolvedOp>,
+                                  wave_ops: &[ResolvedOp],
                                   barriers: &mut Vec<D3D12_RESOURCE_BARRIER>| {
                     if wave_ops.is_empty() {
                         return;
@@ -8662,7 +8673,7 @@ impl Host {
                         list.ResourceBarrier(barriers);
                         barriers.clear();
                     }
-                    for rop in wave_ops.drain(..) {
+                    for &rop in wave_ops {
                         match rop {
                             ResolvedOp::Upload { op_idx, into } => {
                                 if let Op::Upload { buffer, copies, .. } = &ops[op_idx] {
@@ -8726,34 +8737,37 @@ impl Host {
                         }
                     }
                 };
-                for rop in resolved {
+                for (pos, &rop) in resolved.iter().enumerate() {
                     match rop {
-                        ResolvedOp::Upload { op_idx, into } => {
+                        ResolvedOp::Upload { into, .. } | ResolvedOp::GpuUpload { into, .. } => {
                             if wave_state[into].is_some_and(|s| s != D3D12_RESOURCE_STATE_COPY_DEST) {
-                                flush_wave(&mut seen, &mut wave_state, &mut wave_touched, &mut wave_ops, &mut barriers);
+                                flush_wave(
+                                    &mut seen,
+                                    &mut wave_state,
+                                    &mut wave_touched,
+                                    &resolved[wave_start..pos],
+                                    &mut barriers,
+                                );
+                                wave_start = pos;
                             }
                             if wave_state[into].is_none() {
                                 wave_state[into] = Some(D3D12_RESOURCE_STATE_COPY_DEST);
                                 wave_touched.push(into);
                             }
-                            wave_ops.push(ResolvedOp::Upload { op_idx, into });
                         }
-                        ResolvedOp::GpuUpload { op_idx, into } => {
-                            if wave_state[into].is_some_and(|s| s != D3D12_RESOURCE_STATE_COPY_DEST) {
-                                flush_wave(&mut seen, &mut wave_state, &mut wave_touched, &mut wave_ops, &mut barriers);
-                            }
-                            if wave_state[into].is_none() {
-                                wave_state[into] = Some(D3D12_RESOURCE_STATE_COPY_DEST);
-                                wave_touched.push(into);
-                            }
-                            wave_ops.push(ResolvedOp::GpuUpload { op_idx, into });
-                        }
-                        ResolvedOp::Copy { op_idx, from, into } => {
+                        ResolvedOp::Copy { from, into, .. } => {
                             let conflict = from == into
                                 || wave_state[from].is_some_and(|s| s != D3D12_RESOURCE_STATE_COPY_SOURCE)
                                 || wave_state[into].is_some_and(|s| s != D3D12_RESOURCE_STATE_COPY_DEST);
                             if conflict {
-                                flush_wave(&mut seen, &mut wave_state, &mut wave_touched, &mut wave_ops, &mut barriers);
+                                flush_wave(
+                                    &mut seen,
+                                    &mut wave_state,
+                                    &mut wave_touched,
+                                    &resolved[wave_start..pos],
+                                    &mut barriers,
+                                );
+                                wave_start = pos;
                             }
                             if from != into {
                                 if wave_state[from].is_none() {
@@ -8765,11 +8779,10 @@ impl Host {
                                     wave_touched.push(into);
                                 }
                             }
-                            wave_ops.push(ResolvedOp::Copy { op_idx, from, into });
                         }
                     }
                 }
-                flush_wave(&mut seen, &mut wave_state, &mut wave_touched, &mut wave_ops, &mut barriers);
+                flush_wave(&mut seen, &mut wave_state, &mut wave_touched, &resolved[wave_start..], &mut barriers);
                 for i in 0..seen.len() {
                     let rest = seen[i].hosted.rest();
                     move_to(&mut seen, i, rest, &mut barriers);
@@ -10039,7 +10052,7 @@ impl Host {
     /// then, in the line's order, each flight's read-backs, its
     /// bottom-of-pipe writes and the fence signals behind it. Title memory
     /// is complete before the title is told anything.
-    fn relay_land(&self, items: Vec<Late>, fetch: &mut Option<RelayFetch>) {
+    fn relay_land(&self, items: &mut Vec<Late>, fetch: &mut Option<RelayFetch>) {
         let _zone = larp_tracy::zone!("relay: land flights");
         let landing = std::time::Instant::now();
         let _phase = crate::vmcalls::enter(crate::vmcalls::Phase::RelayLand);
@@ -10102,7 +10115,7 @@ impl Host {
         // In the order given: what tells the title the card is done.
         let mut last = 0;
         let mut landed = Vec::new();
-        for item in items {
+        for item in items.drain(..) {
             match item {
                 Late::Run(mut flight) => {
                     last = flight.number;
@@ -17728,6 +17741,75 @@ fn plan_group_actions(ends: &[usize]) -> impl Iterator<Item = GroupAction> + '_ 
             GroupAction::SignalEmpty
         }
     })
+}
+
+#[cfg(test)]
+mod relay_tests {
+    use super::*;
+    use crate::queue::Written;
+    use crate::queues::{COMPUTE, GRAPHICS};
+
+    fn run(queue: usize, fence: u64) -> Late {
+        Late::Run(Flight {
+            number: fence,
+            queue,
+            fence,
+            lists: Vec::new(),
+            order: Vec::new(),
+            card: None,
+            back: Vec::new(),
+            closed: Vec::new(),
+            backs: Vec::new(),
+            touch: None,
+            layers: Vec::new(),
+            sent_at: Default::default(),
+        })
+    }
+
+    #[test]
+    fn relay_stops_at_the_first_unfinished_flight_across_queues() {
+        let mut line = Line::new();
+        let mut batch = Vec::new();
+        line.line = vec![
+            run(GRAPHICS, 5),
+            Late::Write(16, Written::Value(1), 4, 5),
+            run(COMPUTE, 9),
+            Late::Write(32, Written::Value(2), 8, 9),
+            run(GRAPHICS, 6),
+        ];
+        line.take_ready([6, 8], &mut batch).unwrap();
+        assert!(matches!(&batch[..], [Late::Run(f), Late::Write(16, ..)] if f.fence == 5));
+        assert!(line.settling);
+        assert!(matches!(&line.in_hand[..], [(16, Written::Value(1), 4)]));
+
+        batch.clear();
+        line.in_hand.clear();
+        line.settling = false;
+        assert_eq!(line.take_ready([6, 8], &mut batch), Err((COMPUTE, 9)));
+        assert!(!line.settling && batch.is_empty() && line.in_hand.is_empty());
+        assert_eq!(line.line.len(), 3);
+
+        line.take_ready([6, 9], &mut batch).unwrap();
+        assert!(matches!(
+            &batch[..],
+            [Late::Run(a), Late::Write(32, ..), Late::Run(b)] if a.queue == COMPUTE && b.queue == GRAPHICS
+        ));
+        assert!(matches!(&line.in_hand[..], [(32, Written::Value(2), 8)]));
+        assert!(line.line.is_empty());
+    }
+
+    #[test]
+    fn relay_takes_trailing_writes_without_copying_the_whole_buffer() {
+        let mut line = Line::new();
+        line.line.push(Late::Write(64, Written::GpuTimestamp, 8, 0));
+        let mut batch = Vec::with_capacity(4);
+        let (queued, spare) = (line.line.as_ptr(), batch.as_ptr());
+        line.take_ready([0, 0], &mut batch).unwrap();
+        assert_eq!(batch.as_ptr(), queued);
+        assert_eq!(line.line.as_ptr(), spare);
+        assert!(line.line.is_empty());
+        assert!(matches!(&line.in_hand[..], [(64, Written::GpuTimestamp, 8)]));
+    }
 }
 
 #[cfg(test)]
