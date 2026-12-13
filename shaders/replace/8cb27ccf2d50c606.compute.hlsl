@@ -161,7 +161,7 @@ float2 local_dir_to_hemi_oct_coord(float3 v)
     float phiNorm = (ax < ay)
         ? (asfloat(0x3f7fffbcu) - poly * t)
         : (asfloat(0x36887c4bu) + poly * t);
-    float r = sqrt(1.0f - abs(v.z));
+    float r = sqrt(saturate(1.0f - abs(v.z)));
     float vp = r * phiNorm;
     float up = r - vp;
     float uf = (v.z < 0.0f) ? (1.0f - vp) : up;
@@ -268,7 +268,10 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     Texture2D<float4> currRadAtlas     = open_tex_srv(t1_32_44.x);
     Texture2D<float4> prevHitDistAtlas = open_tex_srv(t1_32_44.y);
 
-    Buffer<float4> prevAgeBuf = open_typed_srv(t1_0_12.y);
+    Buffer<float4> prevIrradBuf  = open_typed_srv(t1_0_12.x);
+    Buffer<float4> prevAgeBuf    = open_typed_srv(t1_0_12.y);
+    Buffer<float4> prevMetricBuf = open_typed_srv(t1_0_12.z);
+    Buffer<float4> currIrradBuf  = open_typed_srv(t1_16_28.y);
 
     // Load all probe-uniform constants once (hoisted out of loops).
     float2 currExpPair = asfloat(expBuf.Load2(expOff));
@@ -333,9 +336,9 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 
     const float safeCurrDepth    = max(asfloat(0x3727c5acu), currDepth); // max(1e-5, currDepth)
     const float invSafeCurrDepth = 1.0f / safeCurrDepth;
-    float invOneMinusMinCos      = 1.0f / (1.0f - prevParallaxMinCos);
-    if (isinf(invOneMinusMinCos))
-        invOneMinusMinCos = abs(invOneMinusMinCos);
+    const float oneMinusMinCos   = 1.0f - prevParallaxMinCos;
+    const bool  exactMinCos      = (oneMinusMinCos == 0.0f);
+    const float invOneMinusMinCos = exactMinCos ? 0.0f : (1.0f / oneMinusMinCos);
 
     // Step 2: Temporal reprojection loop (2x2 neighbor tiles x layers).
     float3 histRadAccum    = 0.0f;
@@ -346,14 +349,6 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     float  histIrradWeight = 0.0f;
     float  histMetricAccum = 0.0f;
     float  histMetricWeight = 0.0f;
-
-    Buffer<float4> prevIrradBuf;
-    Buffer<float4> prevMetricBuf;
-    if (isThread0)
-    {
-        prevIrradBuf  = open_typed_srv(t1_0_12.x);
-        prevMetricBuf = open_typed_srv(t1_0_12.z);
-    }
 
     if (maxProbeLayers > 0)
     {
@@ -443,9 +438,11 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                             float prevHitDist = prevHitDistAtlas.Load(int3(prevAtlasCoord, 0)).x;
                             float3 prevPos = reconstruct_pos(prevProbeUV, prevDepthAdj, prevViewRayX, prevViewRayY, prevViewRayZ);
                             float3 parallaxVec = (prevPos - currPos) + rayDir * min(currHitDist, prevHitDist);
-                            float parallaxRsq = rsqrt(dot(parallaxVec, parallaxVec));
-                            float cosAngle = mul_legacy(dot(parallaxVec, rayDir), parallaxRsq);
-                            float angleW = saturate(mul_legacy(cosAngle - prevParallaxMinCos, invOneMinusMinCos));
+                            float pLenSq = dot(parallaxVec, parallaxVec);
+                            float cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
+                            float angleW = exactMinCos
+                                ? ((cosAngle > prevParallaxMinCos) ? 1.0f : 0.0f)
+                                : saturate((cosAngle - prevParallaxMinCos) * invOneMinusMinCos);
 
                             if (angleW > 0.0f)
                             {
@@ -464,9 +461,11 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
         }
     }
 
-    const float3 histRadiance = (histRadWeight > 0.0f)
-        ? (histRadAccum * (1.0f / histRadWeight)) * prevInvPreExposure
-        : histRadAccum;
+    // Prevent DXC fast-math reassociation of (accum / weight) * prevInvPreExposure
+    // which can overflow (1 / weight) * prevInvPreExposure to +INF at night and create NaN/neon spikes.
+    precise float3 histRadNorm = (histRadWeight > 0.0f) ? (histRadAccum / histRadWeight) : histRadAccum;
+    precise float3 histRadScaled = (histRadWeight > 0.0f) ? (histRadNorm * prevInvPreExposure) : histRadAccum;
+    const float3 histRadiance = histRadScaled;
     const uint avgPrevAge = (histAgeWeight > 0.0f)
         ? uint(histAgeAccum / histAgeWeight + 0.5f)
         : 0u;
@@ -476,13 +475,18 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     if (isThread0)
     {
         if (histIrradWeight > 0.0f)
-            histIrradiance = (histIrradAccum * (1.0f / histIrradWeight)) * prevInvPreExposure;
+        {
+            precise float3 histIrrNorm = histIrradAccum / histIrradWeight;
+            precise float3 histIrrScaled = histIrrNorm * prevInvPreExposure;
+            histIrradiance = histIrrScaled;
+        }
         if (histMetricWeight > 0.0f)
             avgPrevMetric = histMetricAccum / histMetricWeight;
     }
 
     // Step 3: Center radiance + cache in LDS for the angular 3x3 moment loop (eliminates ~512 tex loads/group!).
-    const float3 centerRad    = currRadAtlas.Load(int3(currAtlasCoord, 0)).rgb * invPreExposure;
+    const float3 centerRadRaw = currRadAtlas.Load(int3(currAtlasCoord, 0)).rgb * invPreExposure;
+    const float3 centerRad    = all(isfinite(centerRadRaw)) ? max(0.0f, centerRadRaw) : 0.0f;
     const float  centerKarisW = 1.0f / mad(dot(centerRad, kLumW), tonemapScale, 1.0f);
 
     g_TileRad[tidY][tidX] = centerRad;
@@ -501,10 +505,6 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     float3 filteredIrrad       = 0.0f;
     float  filteredIrradWeight = 0.0f;
     float3 irradM2             = 0.0f;
-
-    Buffer<float4> currIrradBuf;
-    if (isThread0 && currIsDiffuse)
-        currIrradBuf = open_typed_srv(t1_16_28.y);
 
     const float  kernelScale  = (avgPrevAge == 0u) ? 0.0625f : 0.5f;
     const float2 spatialScale = kernelScale * gridSizeF;
@@ -584,8 +584,8 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 
                                 float3 nbrPos = reconstruct_pos(nbrUV, nbrDepth, currViewRayX, currViewRayY, currViewRayZ);
                                 float3 parallaxVec = (nbrPos - currPos) + rayDir * min(currHitDist, nbrHitDist);
-                                float  parallaxRsq = rsqrt(dot(parallaxVec, parallaxVec));
-                                float  cosAngle = mul_legacy(dot(parallaxVec, rayDir), parallaxRsq);
+                                float  pLenSq = dot(parallaxVec, parallaxVec);
+                                float  cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
                                 float  angleW = saturate((cosAngle + asfloat(0xbf733333u)) * asfloat(0x419ffffeu));
 
                                 float nbrKarisW = 1.0f / mad(dot(nbrRad, kLumW), tonemapScale, 1.0f);
@@ -655,7 +655,7 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
         newAge = min(maxHistoryFrames, avgPrevAge + 1u);
         temporalBlend = min(maxTemporalBlend, 1.0f - (1.0f / float(int(newAge))));
 
-        if (histRadWeight > 0.0f)
+        if (histRadWeight > 0.0f && all(isfinite(histRadiance)))
         {
             float  invW   = 1.0f / radMomentWeight;
             float3 mean   = radM1 * invW;
@@ -679,6 +679,10 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
             float3 histC         = compress_perceptual3(effectiveHist);
             float3 blendedC      = mad(histC - currC, temporalBlend, currC);
             finalRad             = expand_perceptual3(blendedC);
+        }
+        else if (histRadWeight > 0.0f)
+        {
+            disoccFlag = 1.0f;
         }
     }
 
@@ -713,15 +717,16 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 
     float temporalDisocc = 0.0f;
     uint  disoccNum      = g_Disocc[1];
-    if (disoccNum != 0u)
+    uint  disoccDen      = g_Disocc[0];
+    if (disoccNum != 0u && disoccDen != 0u)
     {
         float disoccCountScale = asfloat(filterCBV.Load(filterOff + 468u));
-        float numF  = float(disoccNum) * asfloat(0x3a001002u);   // * (1/2047)
-        float denF  = float(g_Disocc[0]) * asfloat(0x3a001002u); // * (1/2047)
-        float ratio = mul_legacy(numF, 1.0f / denF);
+        float numF  = float(disoccNum) * asfloat(0x3a001002u); // * (1/2047)
+        float denF  = float(disoccDen) * asfloat(0x3a001002u); // * (1/2047)
+        float ratio = numF / denF;
         float s0_v  = saturate(ratio * disoccCountScale);
         float s1_v  = saturate((s0_v + asfloat(0xbdcccccdu)) * asfloat(0x3f8e38e4u));
-        temporalDisocc = exp2(log2(s1_v) * asfloat(0x3e19999au));
+        temporalDisocc = (s1_v > 0.0f) ? exp2(log2(s1_v) * asfloat(0x3e19999au)) : 0.0f;
     }
 
     const uint clampedProbeIdx = min(probeIndex, TYPED_MAX_IDX);
@@ -741,38 +746,27 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     const float maxDisocc = max(temporalDisocc, metricDisocc);
 
     float3 finalIrrad = spatialIrrad;
-    if (histIrradWeight > 0.0f)
+    if (histIrradWeight > 0.0f && all(isfinite(histIrradiance)))
     {
-        float  tmHistDen  = mad(dot(histIrradiance, kLumW), tonemapScale, 1.0f);
-        float3 tmHistIrr  = histIrradiance * (1.0f / tmHistDen);
+        precise float  tmHistDen = mad(dot(histIrradiance, kLumW), tonemapScale, 1.0f);
+        precise float3 tmHistIrr = (tmHistDen > 0.0f) ? (histIrradiance / tmHistDen) : 0.0f;
 
         // Exact original quirk: irradMean divides by radMomentWeight, irradM2Norm divides by filteredIrradWeight.
-        float  invRadW    = 1.0f / radMomentWeight;
-        float  invIrrW    = 1.0f / filteredIrradWeight;
-        float3 irradMean  = float3(
-            mul_legacy(filteredIrrad.x, invRadW),
-            mul_legacy(filteredIrrad.y, invRadW),
-            mul_legacy(filteredIrrad.z, invRadW)
-        );
-        float3 irradM2N   = float3(
-            mul_legacy(irradM2.x, invIrrW),
-            mul_legacy(irradM2.y, invIrrW),
-            mul_legacy(irradM2.z, invIrrW)
-        );
+        // Pre-operation guards prevent 0 * +INF = NaN when filteredIrradWeight == 0 (multi-layer foliage probes).
+        float3 irradMean     = (radMomentWeight > 0.0f) ? (filteredIrrad / radMomentWeight) : 0.0f;
+        float3 irradM2N      = (filteredIrradWeight > 0.0f) ? (irradM2 / filteredIrradWeight) : 0.0f;
         float3 irradStd      = sqrt(abs(mad(-irradMean, irradMean, irradM2N)));
         float3 clampedTMHist = clamp(tmHistIrr, irradMean - irradStd, irradMean + irradStd);
 
         float irradDisoccPower = asfloat(filterCBV.Load(filterOff + 128u));
-        float disoccFactor     = exp2(mul_legacy(irradDisoccPower, log2(1.0f - temporalDisocc)));
-        float irradBlend       = mul_legacy(disoccFactor, temporalBlend);
+        float disoccFactor     = (irradDisoccPower == 0.0f)
+            ? 1.0f
+            : ((temporalDisocc < 1.0f) ? exp2(irradDisoccPower * log2(1.0f - temporalDisocc)) : 0.0f);
+        float irradBlend       = disoccFactor * temporalBlend;
 
-        float3 blendedTM  = mad(clampedTMHist - spatialIrrad, irradBlend, spatialIrrad);
-        float  invDen     = 1.0f / mad(-dot(blendedTM, kLumW), tonemapScale, 1.0f);
-        finalIrrad        = float3(
-            mul_legacy(blendedTM.x, invDen),
-            mul_legacy(blendedTM.y, invDen),
-            mul_legacy(blendedTM.z, invDen)
-        );
+        precise float3 blendedTM = mad(clampedTMHist - spatialIrrad, irradBlend, spatialIrrad);
+        precise float  invDenBase = mad(-dot(blendedTM, kLumW), tonemapScale, 1.0f);
+        finalIrrad = (invDenBase > 0.0f) ? (blendedTM / invDenBase) : 0.0f;
     }
 
     uint packedDisocc = (uint(15.0f * metricDisocc) << 4u) | uint(15.0f * temporalDisocc);

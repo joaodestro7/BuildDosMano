@@ -152,7 +152,7 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     ByteAddressBuffer hdrBuf = open_raw_word(t_tables.Load(tab1 + 16u), hdrOff);
     uint3 probeHdr = hdrBuf.Load3(min(probeIdx * 12u + hdrOff, RAW_MAX_OFFSET));
     const float probeDepth = asfloat(probeHdr.y);
-    if (!(0.0f <= probeDepth))
+    if (!isfinite(probeDepth) || probeDepth < 0.0f)
         return;
 
     // Step 2: Load ray request & Early-out #3.
@@ -388,7 +388,7 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                 float2 mvUV   = mv * invResXY;
                 float2 prevUV = finalUV + mvUV;
 
-                if (!(any(prevUV < 0.0f) || any(prevUV > 1.0f)))
+                if (all(isfinite(prevUV)) && all(prevUV >= 0.0f) && all(prevUV <= 1.0f))
                 {
                     Texture2D<float4> prevDepthTex = open_tex_srv(t1_20_32.x);
                     float4 pg = prevDepthTex.GatherRed(s0, prevUV);
@@ -511,7 +511,9 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                             float prevExp = asfloat(prevExpBuf.Load(prevExpOff));
                             float currExp = asfloat(currExpBuf.Load(currExpOff + 4u));
 
-                            uint packedRGB9E5 = pack_rgb9e5((prevColor * prevExp) * currExp);
+                            precise float3 prevScaled = prevColor * prevExp;
+                            precise float3 currScaled = prevScaled * currExp;
+                            uint packedRGB9E5 = pack_rgb9e5(currScaled);
                             RWBuffer<float4> radOutUAV = open_typed_uav(t1_40_52.z);
                             radOutUAV[rayIdxClamped] = float4(asfloat(packedRGB9E5), 0.0f, 0.0f, 0.0f);
                             ssrHit = true;

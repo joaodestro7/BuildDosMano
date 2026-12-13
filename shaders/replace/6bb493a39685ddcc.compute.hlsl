@@ -280,7 +280,7 @@ float compute_fallback_plane_z_wave0(
     }
 
     float max_w = WaveActiveMax(my_w);
-    if (max_w <= 0.0f)
+    if (!isfinite(max_w) || max_w <= 0.0f)
         return -1000.0f;
 
     // Exact tie-break: firstbitlow picks the lowest corner index (0..7) achieving max_w.
@@ -528,7 +528,7 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                 Texture2D<float4> clipDepthAtlas = open_tex_srv(t0_228);
                 Buffer<uint4>     probeZHalfBuf  = open_typed_u32_srv(t1_0_8.z);
                 float fb_z = compute_fallback_plane_z_wave0(
-                    tid, probe_pos, N, clipBuf, clipOff, clipCellsBuf, clipDepthAtlas, probeZHalfBuf
+                    WaveGetLaneIndex(), probe_pos, N, clipBuf, clipOff, clipCellsBuf, clipDepthAtlas, probeZHalfBuf
                 );
                 if (need_fallback)
                     fog_plane_z = fb_z;
@@ -734,7 +734,7 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 
     if (total_samples != 0u)
     {
-        const uint inject_count = is_sky_probe ? (total_samples - 8u) : total_samples;
+        const uint inject_count = is_sky_probe ? ((total_samples > 8u) ? (total_samples - 8u) : 0u) : total_samples;
         if (inject_count != 0u)
         {
             float u0 = mad(0.25f, float(gtid.x) + 0.5f, -1.0f);
