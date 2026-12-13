@@ -7845,7 +7845,7 @@ impl Host {
     /// behind every compute flight the card may still run: the layer copies
     /// it back behind its writers, and no rule of the title's read so far
     /// orders a CPU write into it against that.
-    fn small_send(&self, number: u64, coalesce: Option<&mut PreludeSends>) {
+    fn small_send(&self, number: u64, mut coalesce: Option<&mut PreludeSends>) {
         let _zone = larp_tracy::zone!("small_send");
         let owned = if crate::shadow::owned_sends_waiting() { crate::shadow::owned_sends(number) } else { Vec::new() };
         if owned.is_empty() {
@@ -7854,8 +7854,9 @@ impl Host {
         let (owned, up): (Vec<_>, Vec<_>) = owned.into_iter().partition(|send| send.copy.readback().is_some());
         // Flush any pending alias-pool tile mappings on the graphics queue
         // ahead of uploads into newly created tiled alias-pool buffers
-        // (`shadow::owned_copy`), and order the copy queue behind `tiles_fence`
-        // so it never writes into unmapped or still-in-flight aliased tiles.
+        // (`shadow::owned_copy`). When inlining onto `GRAPHICS`, FIFO ordering
+        // already places the copies behind those tile mappings with no
+        // cross-engine `tiles_fence` wait.
         crate::poolheap::send(self);
         if !up.is_empty() {
             let copies: Vec<_> = up
@@ -7869,8 +7870,13 @@ impl Host {
                     len: send.len,
                 })
                 .collect();
-            self.copies_behind_tiles();
-            self.copy_send(number, &copies);
+            let inlined = coalesce
+                .as_deref_mut()
+                .is_some_and(|batch| self.copy_send_inline(number, &copies, batch));
+            if !inlined {
+                self.copies_behind_tiles();
+                self.copy_send(number, &copies);
+            }
             // Until this submission has finished (it is counted started),
             // whose queue runs behind the copies: the copies they go into,
             // and the upload buffers of their own (an arena's piece is kept
@@ -7980,6 +7986,11 @@ impl Host {
     fn heap_send(&self, number: u64, mut prelude: Option<&mut PreludeSends>) {
         crate::heapfeed::send(number, |copies| {
             if self.heap_scatter_send(number, copies, prelude.as_deref_mut()) {
+                return;
+            }
+            if let Some(batch) = prelude.as_deref_mut()
+                && self.copy_send_inline(number, copies, batch)
+            {
                 return;
             }
             if let Some(batch) = prelude
@@ -8166,6 +8177,94 @@ impl Host {
     /// are used again once submission `number` has finished; what they read
     /// and write (the upload buffers and the destinations) is the caller's
     /// to keep until then.
+    /// Records small/medium buffer uploads (`<= 4 MiB` total) directly onto a
+    /// `GRAPHICS` prelude command list coalesced into `prelude` instead of
+    /// submitting to `copy_queue`. Avoids Windows WDDM cross-engine fence stalls
+    /// (`behind a wait for the copy queue`) on tiny fallback uploads.
+    fn copy_send_inline<R: std::borrow::Borrow<ID3D12Resource>>(
+        &self,
+        number: u64,
+        copies: &[CopyUp<R>],
+        prelude: &mut PreludeSends,
+    ) -> bool {
+        const INLINE_COPY_MAX_BYTES: u64 = 4 << 20;
+        if copies.is_empty() {
+            return true;
+        }
+        let total_bytes: u64 = copies.iter().map(|c| c.len).sum();
+        if total_bytes > INLINE_COPY_MAX_BYTES {
+            return false;
+        }
+        let upload = |index: usize| copies[index].upload();
+        let plan = copy_stream::prepare(copies.len(), upload);
+        if plan.is_empty() {
+            return true;
+        }
+        let Some((lease, list)) = self.small_list() else {
+            return false;
+        };
+        self.graphics_send(crate::queues::SEND_COPIES, |_| true);
+        // If any prior large upload is still pending on `copy_queue`, order
+        // `GRAPHICS` behind it first (returns immediately with zero waits when
+        // nothing was sent on `copy_queue`).
+        self.behind_copies(crate::queues::GRAPHICS);
+        crate::cardzones::layer(&list, false, "layer: inline buffer copies");
+        let mut counts = [0u64; 2 * COPY_CLASSES];
+        let mut dst_seen: FastSet<usize> = FastSet::default();
+        let mut to_common: Vec<D3D12_RESOURCE_BARRIER> = Vec::new();
+        let mut wrote_heap = false;
+        // SAFETY: the list's last submission finished; caller keeps sources and
+        // destinations alive until `number` finishes on `GRAPHICS`.
+        let recorded = unsafe {
+            crate::submitzones::host(|| -> windows::core::Result<()> {
+                plan.emit(upload, |index, at, offset, len| {
+                    let copy = &copies[index];
+                    let dst = copy.to.borrow();
+                    list.CopyBufferRegion(dst, at, copy.from.borrow(), offset, len);
+                    counts[2 * copy.class as usize] += 1;
+                    counts[2 * copy.class as usize + 1] += len;
+                    if matches!(copy.class, CopyClass::Heap) {
+                        wrote_heap = true;
+                    }
+                    if dst_seen.insert(dst.as_raw() as usize) {
+                        to_common.push(transition(
+                            dst,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                            D3D12_RESOURCE_STATE_COMMON,
+                        ));
+                    }
+                });
+                if wrote_heap {
+                    // Later lists in the same coalesced batch may read through
+                    // typed/placed aliases over the fed heap.
+                    to_common.push(D3D12_RESOURCE_BARRIER {
+                        Type: D3D12_RESOURCE_BARRIER_TYPE_ALIASING,
+                        ..Default::default()
+                    });
+                }
+                if !to_common.is_empty() {
+                    list.ResourceBarrier(&to_common);
+                }
+                crate::cardzones::layer_close(&list);
+                list.Close()?;
+                prelude.push(list.cast()?);
+                Ok(())
+            })
+        };
+        if let Err(e) = recorded {
+            fail(format_args!("inline copies could not be recorded on the graphics queue ({e})"));
+        }
+        crate::cardzones::layer_prepend(&list, crate::queues::GRAPHICS);
+        keep_small(number, (lease, list), Vec::new());
+        for (counter, count) in COPY_COUNTS.iter().zip(counts) {
+            if count != 0 {
+                counter.fetch_add(count, Ordering::Relaxed);
+            }
+        }
+        COPY_COUNTS[COPY_LIST_COUNT].fetch_add(1, Ordering::Relaxed);
+        true
+    }
+
     pub(crate) fn copy_send<R: std::borrow::Borrow<ID3D12Resource>>(&self, number: u64, copies: &[CopyUp<R>]) {
         let _zone = larp_tracy::zone!("copy_send");
         if copies.is_empty() {
@@ -8267,15 +8366,18 @@ impl Host {
     /// so far go out first here, which holds those of every copy taken (a
     /// piece takes its chunks before its bytes are queued), and the copy
     /// queue goes behind them ([`Host::copies_behind_tiles`]).
-    fn pieces_send(&self, number: u64) {
+    fn pieces_send(&self, number: u64, coalesce: Option<&mut PreludeSends>) {
         let _zone = larp_tracy::zone!("pieces_send");
         let copies = crate::pieces::take();
         if copies.is_empty() {
             return;
         }
         crate::sparse::send(self);
-        self.copies_behind_tiles();
-        self.copy_send(number, &copies);
+        let inlined = coalesce.is_some_and(|batch| self.copy_send_inline(number, &copies, batch));
+        if !inlined {
+            self.copies_behind_tiles();
+            self.copy_send(number, &copies);
+        }
         crate::pieces::sent(&copies);
         // Until this submission has finished (it is counted started), whose
         // queue runs behind the copies: the upload memory, and the buffer
@@ -10940,8 +11042,11 @@ impl Host {
         let mut prelude_sends = (late && !own && queue == crate::queues::GRAPHICS && coalesce_sends()).then(PreludeSends::default);
         // Uploads into title texture objects at the title's events
         // (`crate::texevents`, the video planes): on the queue ahead of
-        // every list of this submission.
-        self.object_send(this_submission, prelude_sends.as_mut());
+        // every list of this submission (skipped on `execute_own` present copies,
+        // which only read `shown`/`over` and write the swapchain backbuffer).
+        if !own {
+            self.object_send(this_submission, prelude_sends.as_mut());
+        }
         // The ranges shaders write are counted for it (with the relay).
         crate::shadow::preparing(this_submission);
         let started = std::time::Instant::now();
@@ -10977,20 +11082,19 @@ impl Host {
         // wait for the card and the copy-back have their own places on the
         // frame line (one run showed them twice, "preparing" 250 ms for 135).
         let mut settled = std::time::Duration::ZERO;
-        // Drain the heap while the CPU is still preparing. The late drain
-        // covers writes announced during preparation. It can share the copy
-        // fence with this drain if neither needs an early graphics wait.
-        if crate::heapfeed::queued() {
-            crate::submitzones::to(crate::submitzones::Place::SmallSend);
-            self.heap_send(this_submission, prelude_sends.as_mut());
-        }
-        if !own {
-            // Drain any already-queued piece and owned buffer uploads early and
-            // signal the copy queue immediately so copy DMA overlaps submission prep
-            // (OceanDrive 58d4718b8b).
-            self.pieces_send(this_submission);
+        // Drain the heap / pieces / owned sends early ONLY when using the
+        // separate copy queue (non-coalesced submissions) so copy DMA overlaps
+        // submission prep. When `prelude_sends` is active, small/medium copies
+        // inline onto `GRAPHICS` in a single coalesced late drain, halving
+        // helper command lists and merging more overlapping writes.
+        if !own && prelude_sends.is_none() {
+            if crate::heapfeed::queued() {
+                crate::submitzones::to(crate::submitzones::Place::SmallSend);
+                self.heap_send(this_submission, None);
+            }
+            self.pieces_send(this_submission, None);
             if crate::shadow::owned_sends_waiting() {
-                self.small_send(this_submission, prelude_sends.as_mut());
+                self.small_send(this_submission, None);
             }
             self.signal_copies();
         }
@@ -11219,17 +11323,19 @@ impl Host {
             self.settle(&mut submitted, WHY_MOST);
             settled += settling.elapsed();
         }
-        // The pieces' uploads (`crate::pieces`): ahead of everything of
-        // this submission.
-        crate::submitzones::to(crate::submitzones::Place::PiecesSend);
-        self.pieces_send(this_submission);
-        // Textures of the title's events (`crate::texevents`): their copies
-        // ahead of this submission's lists, then the slots the events wrote.
-        // Flush alias-pool tile mappings first in case any texture target is
-        // a newly created tiled alias-pool member.
-        crate::poolheap::send(self);
-        crate::submitzones::to(crate::submitzones::Place::TextureSend);
-        self.texture_send(this_submission, prelude_sends.as_mut());
+        if !own {
+            // The pieces' uploads (`crate::pieces`): ahead of everything of
+            // this submission.
+            crate::submitzones::to(crate::submitzones::Place::PiecesSend);
+            self.pieces_send(this_submission, prelude_sends.as_mut());
+            // Textures of the title's events (`crate::texevents`): their copies
+            // ahead of this submission's lists, then the slots the events wrote.
+            // Flush alias-pool tile mappings first in case any texture target is
+            // a newly created tiled alias-pool member.
+            crate::poolheap::send(self);
+            crate::submitzones::to(crate::submitzones::Place::TextureSend);
+            self.texture_send(this_submission, prelude_sends.as_mut());
+        }
         // Buffer objects (`crate::bufobj`, diagnostics): the lists that used
         // one while a write lock on it was open, against the lock now; and
         // the check's sweep, once a frame.
@@ -11272,16 +11378,18 @@ impl Host {
         crate::bufobj::check::sweep();
         #[cfg(feature = "diagnostics")]
         crate::shadow::object_check_sweep();
-        // Taken buffers' and buffer objects' bytes
-        // (`crate::shadow::owned_sends`): up ahead of everything.
-        crate::submitzones::to(crate::submitzones::Place::SmallSend);
-        if crate::shadow::owned_sends_waiting() {
-            self.small_send(this_submission, prelude_sends.as_mut());
-        }
-        // Drain the fed-heap writes announced during preparation. The
-        // submission's lists run behind both the scatter and copy queues.
-        if crate::heapfeed::queued() {
-            self.heap_send(this_submission, prelude_sends.as_mut());
+        if !own {
+            // Taken buffers' and buffer objects' bytes
+            // (`crate::shadow::owned_sends`): up ahead of everything.
+            crate::submitzones::to(crate::submitzones::Place::SmallSend);
+            if crate::shadow::owned_sends_waiting() {
+                self.small_send(this_submission, prelude_sends.as_mut());
+            }
+            // Drain the fed-heap writes announced during preparation. The
+            // submission's lists run behind both the scatter and copy queues.
+            if crate::heapfeed::queued() {
+                self.heap_send(this_submission, prelude_sends.as_mut());
+            }
         }
         // `LARP_HEAP_DIRECT` / `LARP_OBJECT_DIRECT`: past the last take of
         // queued heap copies and object uploads, cut this submission so writes
@@ -11290,16 +11398,18 @@ impl Host {
         // P0: `EXECUTED` must reach this cut on every path past it; fired
         // after the execute below, with the drop as backstop.
         let mut cut_executed = CutExecuted::executed(this_submission);
-        // Signal after the copy uploads so the fence can complete during
-        // tile mapping and the rest of submission preparation.
-        self.signal_copies();
-        // Tile mappings of reserved buffers (`crate::sparse`): the memory of
-        // what the lists of this submission and later ones use, on the
-        // graphics queue ahead of them.
-        crate::sparse::send(self);
-        // Tile mappings of the alias pool's reserved copies (`crate::poolheap`),
-        // likewise ahead of the lists (larpcity/larp#5693).
-        crate::poolheap::send(self);
+        if !own {
+            // Signal after the copy uploads so the fence can complete during
+            // tile mapping and the rest of submission preparation.
+            self.signal_copies();
+            // Tile mappings of reserved buffers (`crate::sparse`): the memory of
+            // what the lists of this submission and later ones use, on the
+            // graphics queue ahead of them.
+            crate::sparse::send(self);
+            // Tile mappings of the alias pool's reserved copies (`crate::poolheap`),
+            // likewise ahead of the lists (larpcity/larp#5693).
+            crate::poolheap::send(self);
+        }
         crate::submitzones::to(crate::submitzones::Place::CardBefore);
         let back = declared_writes(runs);
         let card = self.card_before(&back, flown, tail.as_ref(), prelude_sends.as_mut());
@@ -11379,6 +11489,7 @@ impl Host {
                     prelude.prepend_into(&mut lists, &mut ends);
                 }
                 if defer_sends_signal
+                    && crate::queues::async_compute()
                     && prelude_len > 0
                     && prelude_len < lists.len()
                     && ends.first().copied() != Some(prelude_len)
@@ -11390,14 +11501,12 @@ impl Host {
                 // is the submission itself.
                 ends.retain(|&end| end < lists.len());
                 // Behind every copy the copy queue was sent so far, whichever
-                // thread queued it: the lists may read what any of them copies,
-                // AND `pieces_send`/`small_send`/`heap_send` (which run even on
-                // `execute_own` submissions) tie copy-queue command allocators
-                // (`keep_copy`), retired upload/dst buffers (`retire`), and
-                // staging arenas to `this_submission`'s completion on `queue`.
-                // Skipping this wait on `own` lets a 0.05 ms Present finish and
-                // reset/free copy-queue allocators & buffers mid-DMA (0x887A0006).
-                self.behind_copies(queue);
+                // thread queued it (`execute_own` present copies skipped all
+                // copy-queue drains above, so they retire no copy allocators
+                // and read only `shown`/`over` already finished on `GRAPHICS`).
+                if !own {
+                    self.behind_copies(queue);
+                }
                 self.send_groups(&mut submitted, queue, &lists, &ends)
             });
             cut_executed.fire();

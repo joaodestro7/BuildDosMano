@@ -745,12 +745,16 @@ impl Module {
         if passes & (FOLD | DEAD) == (FOLD | DEAD) {
             self.merge_linear_blocks();
         }
+        if passes & WIDE != 0 {
+            self.coalesce_raw_loads();
+            self.coalesce_raw_stores();
+        }
         if passes & LOADS != 0 {
             self.coalesce_raw_reads();
         }
         if passes & GUARDS != 0 && passes & (REUSE | FIXED) != 0 {
-            // Retyping and widening can expose matches after the first walk.
-            self.merge(passes & (REUSE | FIXED));
+            // Retyping, FMad contraction, and block merging expose new fold/CSE/DOM matches.
+            self.merge(passes & (FOLD | REUSE | FIXED | INT_RANGE | DOM_LOADS));
         }
         if passes & (LOADS | DEAD) == (LOADS | DEAD) {
             self.narrow_raw_loads();
@@ -2025,6 +2029,11 @@ impl Module {
                         .min(full)
                 } else if name == "dx.op.waveGetLaneIndex" {
                     u64::from(crate::emit::lower::host_max_wave().saturating_sub(1))
+                } else if matches!(
+                    name,
+                    "dx.op.threadIdInGroup" | "dx.op.flattenedThreadIdInGroup"
+                ) {
+                    1023
                 } else if matches!(name, "dx.op.waveActiveAllBitCount" | "dx.op.wavePrefixBitCount") {
                     u64::from(crate::emit::lower::host_max_wave())
                 } else if name == "dx.op.unaryBits.i32"
@@ -5371,7 +5380,21 @@ impl Module {
             for pos in 0..body_len {
                 let id = self.blocks[b].body[pos];
                 if self.class(&effects, id) == Effect::Writes {
-                    region_id += 1;
+                    // LDS/private `Op::Store` and `dx.op.textureStore.*` cannot alias raw buffers.
+                    let aliases_raw = match &self.insts[id as usize].op {
+                        Op::Store(..) => false,
+                        Op::Call(f, _)
+                            if self.funcs[*f as usize]
+                                .name
+                                .starts_with("dx.op.textureStore.") =>
+                        {
+                            false
+                        }
+                        _ => true,
+                    };
+                    if aliases_raw {
+                        region_id += 1;
+                    }
                     continue;
                 }
                 let Some((f, args, _)) = self.raw_srv_load(id) else {
@@ -5407,8 +5430,10 @@ impl Module {
                 if !terms.is_empty() && off >= 0x1000_0000 {
                     continue;
                 }
+                // Host table SRVs (`t252`/`t253`/`t255`) are immutable for the entire dispatch.
+                let key_region = if self.is_host_table_read(id) { 0 } else { region_id };
                 by_key
-                    .entry((region_id, *handle, terms.clone(), clamped_2gb, f))
+                    .entry((key_region, *handle, terms.clone(), clamped_2gb, f))
                     .or_default()
                     .push(Candidate {
                         pos,
@@ -5705,7 +5730,26 @@ impl Module {
                     matched = true;
                 }
                 if !matched && self.class(&effects, id) != Effect::Pure {
-                    flush_window(&mut window, &mut to_remove, &mut pending_merges);
+                    // Disjoint memory spaces (LDS/private, texture loads/samples/stores,
+                    // immutable host tables) cannot alias raw UAV buffer stores.
+                    let aliases_raw = if self.is_host_table_read(id) {
+                        false
+                    } else {
+                        match &self.insts[id as usize].op {
+                            Op::Load(..) | Op::Store(..) => false,
+                            Op::Call(f, _) => {
+                                let name = self.funcs[*f as usize].name.as_str();
+                                !(name.starts_with("dx.op.textureLoad.")
+                                    || name.starts_with("dx.op.textureStore.")
+                                    || name.starts_with("dx.op.textureGather")
+                                    || name.starts_with("dx.op.sample"))
+                            }
+                            _ => true,
+                        }
+                    };
+                    if aliases_raw {
+                        flush_window(&mut window, &mut to_remove, &mut pending_merges);
+                    }
                 }
             }
             flush_window(&mut window, &mut to_remove, &mut pending_merges);
@@ -5977,12 +6021,12 @@ impl Module {
         any_changed
     }
 
-    /// Contracts single-use, same-block `fmul` + `fadd` (and `fmul` + `fsub` with
-    /// a finite constant) into `dx.op.tertiary.f32(FMad)` ONLY for instructions
-    /// outside [`Module::strict_fp_insts`], preserving 100% bit-exact `SV_Position`
-    /// and `SV_Depth` invariance.
+    /// Contracts single-use, same-block `fmul` + `fadd` and `fmul` + `fsub`
+    /// (both constant and dynamic operands, using free hardware source negation
+    /// on Ada SM 8.9) into `dx.op.tertiary.f32(FMad)` ONLY for instructions
+    /// outside `strict_out` (`SV_Position` / `SV_Depth*` / clip-cull invariance).
     fn contract_non_strict_fmad(&mut self) {
-        let strict_fp = self.strict_fp_insts();
+        let (strict_out, _) = self.strict_fp_cones();
         let reached = self.reached();
         let mut uses = vec![0u32; self.insts.len()];
         let mut def_block = vec![usize::MAX; self.insts.len()];
@@ -6008,25 +6052,32 @@ impl Module {
             }
         }
         let mut fmad_decl: Option<(u32, V)> = None;
+        let f32t = self.float();
+        let mut zero_f32: Option<V> = None;
         let num_blocks = self.blocks.len();
         for b in 0..num_blocks {
             if !reached[b] {
                 continue;
             }
-            for pos in 0..self.blocks[b].body.len() {
-                let i = self.blocks[b].body[pos];
-                if strict_fp[i as usize]
+            let old_body = std::mem::take(&mut self.blocks[b].body);
+            let mut new_body = Vec::with_capacity(old_body.len());
+            for i in old_body {
+                if strict_out[i as usize]
                     || !matches!(self.types[self.insts[i as usize].ty.0 as usize], TypeDef::Float)
                 {
+                    new_body.push(i);
                     continue;
                 }
+                // Optional dynamic negation `(V)` to emit right before `i` when
+                // contracting `fmul(x, y) - z` or `z - fmul(x, y)`.
+                let mut neg_op: Option<V> = None;
                 let fmad_operands = match self.insts[i as usize].op {
                     Op::Bin(Bin::Add, a, b_op) => {
                         let single_mul = |v: V| -> Option<(V, V)> {
                             let V::Inst(mi) = v else { return None };
                             if uses[mi as usize] != 1
                                 || def_block[mi as usize] != b
-                                || strict_fp[mi as usize]
+                                || strict_out[mi as usize]
                             {
                                 return None;
                             }
@@ -6048,7 +6099,7 @@ impl Module {
                             let V::Inst(mi) = v else { return None };
                             if uses[mi as usize] != 1
                                 || def_block[mi as usize] != b
-                                || strict_fp[mi as usize]
+                                || strict_out[mi as usize]
                             {
                                 return None;
                             }
@@ -6057,17 +6108,21 @@ impl Module {
                                 _ => None,
                             }
                         };
-                        if let Some((x, y)) = single_mul(a)
-                            && let Some(kb) = self.f32_value(b_op).filter(|v| v.is_finite())
-                        {
-                            Some((x, y, self.f32((-kb).to_bits())))
+                        if let Some((x, y)) = single_mul(a) {
+                            if let Some(kb) = self.f32_value(b_op).filter(|v| v.is_finite()) {
+                                Some((x, y, self.f32((-kb).to_bits())))
+                            } else {
+                                neg_op = Some(b_op);
+                                Some((x, y, b_op)) // z replaced by neg below
+                            }
                         } else if let Some((x, y)) = single_mul(b_op) {
                             if let Some(kx) = self.f32_value(x).filter(|v| v.is_finite()) {
                                 Some((self.f32((-kx).to_bits()), y, a))
                             } else if let Some(ky) = self.f32_value(y).filter(|v| v.is_finite()) {
                                 Some((x, self.f32((-ky).to_bits()), a))
                             } else {
-                                None
+                                neg_op = Some(x);
+                                Some((x, y, a)) // x replaced by neg below
                             }
                         } else {
                             None
@@ -6075,9 +6130,22 @@ impl Module {
                     }
                     _ => None,
                 };
-                if let Some((x, y, z)) = fmad_operands {
+                if let Some((mut x, y, mut z)) = fmad_operands {
+                    if let Some(neg_src) = neg_op {
+                        let z0 = *zero_f32.get_or_insert_with(|| self.f32(0));
+                        let neg_id = self.insts.len() as u32;
+                        self.insts.push(Inst {
+                            ty: f32t,
+                            op: Op::Bin(Bin::Sub, z0, neg_src),
+                        });
+                        new_body.push(neg_id);
+                        if matches!(self.insts[i as usize].op, Op::Bin(Bin::Sub, a, _) if a != z) {
+                            z = V::Inst(neg_id);
+                        } else {
+                            x = V::Inst(neg_id);
+                        }
+                    }
                     let (fmad_fn, k46) = *fmad_decl.get_or_insert_with(|| {
-                        let f32t = self.float();
                         let i32t = self.int(32);
                         let sig = self.func_ty(f32t, vec![i32t, f32t, f32t, f32t]);
                         let V::Func(f) =
@@ -6089,7 +6157,9 @@ impl Module {
                     });
                     self.insts[i as usize].op = Op::Call(fmad_fn, vec![k46, x, y, z]);
                 }
+                new_body.push(i);
             }
+            self.blocks[b].body = new_body;
         }
     }
 
@@ -6202,7 +6272,14 @@ impl Module {
                     return in_header || args.get(1).is_some_and(|&v| self.int_k(v).is_some());
                 }
                 if self.is_host_table_read(idx) {
-                    return in_header;
+                    // `t253` (SLOT_SHIFTS) and `t255` (SLOT_STRIDES) are full
+                    // 8 MiB root SRVs whose indices are clamped to 2,097,151;
+                    // speculative hoisting out of loop branches is fault-free.
+                    let safe_speculative = args
+                        .get(1)
+                        .and_then(|&h| self.host_table_slot(h))
+                        .is_some_and(|slot| matches!(slot, SLOT_SHIFTS | SLOT_STRIDES));
+                    return in_header || safe_speculative;
                 }
                 // A constant read through a handle the program picks from the
                 // view heap only runs where the slot holds a constant view: the

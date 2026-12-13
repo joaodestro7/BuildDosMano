@@ -1134,9 +1134,24 @@ impl Feed {
         if self.direct == 0 {
             return Ok(false);
         }
-        // Buffered small writes hold older bytes: queue them first (marked
-        // pending, so `may` below holds the stripe if they overlap).
-        self.flush_pending(made)?;
+        // Buffered small writes hold older bytes: only flush them when this
+        // range overlaps or lies within a bridgeable gap (COALESCE_GAP >= SPAN)
+        // of pending buffered writes, so unrelated direct writes don't flush
+        // and poison neighboring stripes.
+        if !self.pending_small.is_empty() {
+            let rel_from = (from - start) as u64;
+            let rel_to = (to - start) as u64;
+            if pending_conflicts(
+                &self.pending_small,
+                self.pending_min_at,
+                self.pending_max_end,
+                rel_from,
+                rel_to,
+                COALESCE_GAP,
+            ) {
+                self.flush_pending(made)?;
+            }
+        }
         if !direct::may(from - start, to - start) {
             return Ok(false);
         }

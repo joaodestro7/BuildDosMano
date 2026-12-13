@@ -89,9 +89,10 @@ struct Line {
     queue: VecDeque<(Work, Instant)>,
     pushed: u64,
     done: u64,
+    waiters: usize,
 }
 
-static LINE: Mutex<Line> = Mutex::new(Line { queue: VecDeque::new(), pushed: 0, done: 0 });
+static LINE: Mutex<Line> = Mutex::new(Line { queue: VecDeque::new(), pushed: 0, done: 0, waiters: 0 });
 /// Signalled when work is pushed to [`LINE`].
 static GIVEN: Condvar = Condvar::new();
 /// Signalled when the worker completes work (wakes drains and full-queue waiters).
@@ -171,9 +172,11 @@ fn push(work: Work) {
     let mut line = lock();
     if line.queue.len() >= MOST_QUEUED {
         let began = Instant::now();
+        line.waiters += 1;
         while line.queue.len() >= MOST_QUEUED {
             line = RAN.wait(line).unwrap_or_else(|e| e.into_inner());
         }
+        line.waiters -= 1;
         add(FULL, 1);
         add(FULL_US, began.elapsed().as_micros() as u64);
     }
@@ -215,9 +218,11 @@ fn wait_all(why: Drain) {
     if line.done >= target {
         return;
     }
+    line.waiters += 1;
     while line.done < target {
         line = RAN.wait(line).unwrap_or_else(|e| e.into_inner());
     }
+    line.waiters -= 1;
     drop(line);
     add(DRAINS + 2 * why as usize, 1);
     add(DRAINS + 2 * why as usize + 1, began.elapsed().as_micros() as u64);
@@ -263,12 +268,15 @@ fn worker() {
             std::process::abort();
         }
         add(RUN_US, began.elapsed().as_micros() as u64);
-        {
+        let notify = {
             let mut line = lock();
             line.done += 1;
             DONE.store(line.done, SeqCst);
+            line.waiters > 0
+        };
+        if notify {
+            RAN.notify_all();
         }
-        RAN.notify_all();
     }
 }
 

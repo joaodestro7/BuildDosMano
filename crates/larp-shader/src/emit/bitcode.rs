@@ -600,40 +600,55 @@ impl Module {
             .count()
     }
 
-    /// Instructions whose f32 binary ops must stay strictly IEEE-exact (no
-    /// LLVM `fast` flags and no `FMad` contraction):
-    /// - The full backward dataflow cone of every `storeOutput` /
-    ///   `storeVertexOutput` targeting `self.strict_outputs` (`SV_Position`,
-    ///   `SV_Depth*`, `SV_ClipDistance`, `SV_CullDistance`), including through
-    ///   LDS loads/stores.
-    /// - The full backward dataflow cone of `dx.op.isSpecialFloat.*` and
-    ///   `fcmp ord` / `uno` so `nnan`/`ninf` never eliminates NaN/Inf checks
-    ///   in iterative simulations (`ShallowWaterSim`, `PS_InteractionFoam`).
-    /// - Float `fdiv` (`v_rcp_f32`) and float binary ops directly consuming a
-    ///   potentially non-finite operand (`fdiv`, `log2`, `rsqrt`, `exp2`) so
-    ///   expected `±Inf` values (e.g. `log2(0.0) * 0.25 -> exp2(-Inf) = 0.0`
-    ///   in `PS_FoamIntensity`, or `1.0 / 0.0` in `ShallowWaterSim`) are never
-    ///   poisoned by LLVM `ninf`/`nnan`.
-    pub(super) fn strict_fp_insts(&self) -> Vec<bool> {
-        let mut strict = vec![false; self.insts.len()];
-        let mut work: Vec<u32> = Vec::new();
-        let mark = |v: V, strict: &mut [bool], work: &mut Vec<u32>| {
+    /// Peels `Gep` / `Bitcast` pointer chains up to 8 hops to find the base
+    /// `V::Global(id)` an `Op::Load` or `Op::Store` targets.
+    fn ptr_global(&self, mut ptr: V) -> Option<u32> {
+        for _ in 0..8 {
+            match ptr {
+                V::Global(g) => return Some(g),
+                V::Inst(i) => match self.insts[i as usize].op {
+                    Op::Gep(_, base, _) | Op::Cast(Cast::Bitcast, base) => ptr = base,
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// Computes two separate backward dataflow cones for `fast_fp`:
+    /// - `strict_out`: instructions feeding `self.strict_outputs` (`SV_Position`,
+    ///   `SV_Depth*`, `SV_ClipDistance`, `SV_CullDistance`). Must remain strictly
+    ///   IEEE-exact (no LLVM fast-math flags and no `FMad` contraction).
+    /// - `no_nnan_ninf`: instructions feeding `dx.op.isSpecialFloat.*` or
+    ///   `fcmp ord` / `uno`. Must suppress `nnan`/`ninf`/`unsafe_algebra` so
+    ///   NaN/Inf checks stay exact, while still permitting `arcp|nsz` on `fdiv`
+    ///   and `FMad` contraction (which preserve NaN/Inf propagation).
+    ///
+    /// LDS/private `Op::Load` -> `Op::Store` propagation is scoped per base
+    /// `V::Global` instead of tainting every store in the shader.
+    pub(super) fn strict_fp_cones(&self) -> (Vec<bool>, Vec<bool>) {
+        let mut strict_out = vec![false; self.insts.len()];
+        let mut no_nnan_ninf = vec![false; self.insts.len()];
+        let mut work_out: Vec<u32> = Vec::new();
+        let mut work_nan: Vec<u32> = Vec::new();
+        let mark = |v: V, flags: &mut [bool], work: &mut Vec<u32>| {
             if let V::Inst(idx) = v
-                && !strict[idx as usize]
+                && !flags[idx as usize]
             {
-                strict[idx as usize] = true;
+                flags[idx as usize] = true;
                 work.push(idx);
             }
         };
-        let mut has_stores = false;
+        let mut stores: Vec<(Option<u32>, V)> = Vec::new();
         for blk in &self.blocks {
             for &i in &blk.body {
                 let inst = &self.insts[i as usize];
                 match &inst.op {
-                    Op::Store(..) => has_stores = true,
+                    Op::Store(ptr, val) => stores.push((self.ptr_global(*ptr), *val)),
                     Op::Cmp(p, a, b) if matches!(*p, pred::ORD | pred::UNO) => {
-                        mark(*a, &mut strict, &mut work);
-                        mark(*b, &mut strict, &mut work);
+                        mark(*a, &mut no_nnan_ninf, &mut work_nan);
+                        mark(*b, &mut no_nnan_ninf, &mut work_nan);
                     }
                     Op::Call(f, args) => {
                         let name = self.funcs[*f as usize].name.as_str();
@@ -647,34 +662,62 @@ impl Module {
                                 .is_some_and(|id| self.strict_outputs.contains(&id))
                             && let Some(&val) = args.get(4)
                         {
-                            mark(val, &mut strict, &mut work);
+                            mark(val, &mut strict_out, &mut work_out);
                         } else if name.starts_with("dx.op.isSpecialFloat.")
                             && let Some(&val) = args.get(1)
                         {
-                            mark(val, &mut strict, &mut work);
+                            mark(val, &mut no_nnan_ninf, &mut work_nan);
                         }
                     }
                     _ => {}
                 }
             }
         }
-        let mut seeded_lds = false;
-        while let Some(i) = work.pop() {
-            if matches!(self.insts[i as usize].op, Op::Load(..)) && has_stores && !seeded_lds {
-                seeded_lds = true;
-                for blk in &self.blocks {
-                    for &s in &blk.body {
-                        if let Op::Store(_, val) = self.insts[s as usize].op {
-                            mark(val, &mut strict, &mut work);
+        let propagate = |flags: &mut [bool], work: &mut Vec<u32>| {
+            let mut seeded_globals = vec![false; self.globals.len()];
+            let mut seeded_all = false;
+            while let Some(i) = work.pop() {
+                if let Op::Load(ptr) = self.insts[i as usize].op
+                    && !stores.is_empty()
+                    && !seeded_all
+                {
+                    match self.ptr_global(ptr) {
+                        Some(g) if (g as usize) < seeded_globals.len() => {
+                            if !seeded_globals[g as usize] {
+                                seeded_globals[g as usize] = true;
+                                for &(sg, val) in &stores {
+                                    if sg.is_none() || sg == Some(g) {
+                                        mark(val, flags, work);
+                                    }
+                                }
+                            }
+                        }
+                        _ => {
+                            seeded_all = true;
+                            for &(_, val) in &stores {
+                                mark(val, flags, work);
+                            }
                         }
                     }
                 }
+                for_each_operand(&self.insts[i as usize].op, |v| {
+                    mark(v, flags, work);
+                });
             }
-            for_each_operand(&self.insts[i as usize].op, |v| {
-                mark(v, &mut strict, &mut work);
-            });
+        };
+        propagate(&mut strict_out, &mut work_out);
+        propagate(&mut no_nnan_ninf, &mut work_nan);
+        (strict_out, no_nnan_ninf)
+    }
+
+    /// Combined strict-output + NaN/Inf-check cones (retained for tests).
+    #[cfg(test)]
+    pub(super) fn strict_fp_insts(&self) -> Vec<bool> {
+        let (mut out, nan) = self.strict_fp_cones();
+        for (a, b) in out.iter_mut().zip(nan) {
+            *a |= b;
         }
-        strict
+        out
     }
 
     pub fn mark_whole_quad(&mut self, block: usize) {
@@ -1429,10 +1472,10 @@ impl Module {
         }
         w.exit();
 
-        let strict_fp = if self.fast_fp {
-            self.strict_fp_insts()
+        let (strict_out, no_nnan_ninf) = if self.fast_fp {
+            self.strict_fp_cones()
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
 
         w.enter(FUNCTION_BLOCK, 4);
@@ -1459,14 +1502,17 @@ impl Module {
                         // - Normal finite arithmetic: full `fast` (`0x1f`).
                         let is_fneg = *op == Bin::Sub && self.f32_value(*a) == Some(0.0);
                         if self.fast_fp
-                            && !strict_fp[i as usize]
+                            && !strict_out[i as usize]
                             && !is_fneg
                             && matches!(self.types[inst.ty.0 as usize], TypeDef::Float)
                             && matches!(op, Bin::Add | Bin::Sub | Bin::Mul | Bin::SDiv)
                         {
                             let flags = if *op == Bin::SDiv {
                                 0x18u64
-                            } else if self.may_be_non_finite(*a, 2) || self.may_be_non_finite(*b, 2) {
+                            } else if no_nnan_ninf[i as usize]
+                                || self.may_be_non_finite(*a, 2)
+                                || self.may_be_non_finite(*b, 2)
+                            {
                                 0x08u64
                             } else {
                                 0x1fu64

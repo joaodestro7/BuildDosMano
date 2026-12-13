@@ -268,44 +268,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
     if (reprojInBounds)
     {
         Texture2D<float4> prevDepthTex = ResourceDescriptorHeap[min(tab1_032.x, NULL_VIEW_SLOT)];
-        Texture2D<float4> prevNormTex  = ResourceDescriptorHeap[min(tab1_384.z, NULL_VIEW_SLOT)];
-        Texture2D<float4> prevMetaTex  = ResourceDescriptorHeap[min(tab1_128.x, NULL_VIEW_SLOT)];
-
         float4 gPrevDepth = abs(prevDepthTex.GatherRed(s0, gatherUV));
-        float4 gPrevNormX = prevNormTex.GatherRed(s0, gatherUV);
-        float4 gPrevNormY = prevNormTex.GatherGreen(s0, gatherUV);
-        uint4  gPrevMeta  = asuint(prevMetaTex.GatherRed(s0, gatherUV));
 
-        // Reproject current position through previous view-projection to gauge parallax speed.
-        uint cbPrevVPBase;
-        ByteAddressBuffer cbPrevVP = open_cbv_word(tab1_768.w, cbPrevVPBase);
-        float4 r0 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 416u, RAW_MAX_OFFSET)));
-        float4 r1 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 432u, RAW_MAX_OFFSET)));
-        float4 r2 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 448u, RAW_MAX_OFFSET)));
-        float4 r3 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 464u, RAW_MAX_OFFSET)));
-
-        float3 clipXYW = pos.x * r0.xyw + pos.y * r1.xyw + pos.z * r2.xyw + r3.xyw;
-        float2 clipNdc = clipXYW.xy / clipXYW.z;
-        float du = mad(-0.5f, clipNdc.x, prevUV.x - 0.5f);
-        float dv = prevUV.y - mad(clipNdc.y, -0.5f, 0.5f);
-        float uvDiff = sqrt(du * du + dv * dv);
-        float motionFactor = saturate(999.999939f * uvDiff);
-        float normalMotionTerm = saturate(250.0f * uvDiff);
-
-        float maxPrevDepth = max(max(gPrevDepth.w, gPrevDepth.z), max(gPrevDepth.x, gPrevDepth.y));
-        negMaxPrevDepth = -maxPrevDepth;
-
-        float2 cbMain256 = asfloat(cbMain.Load2(min(cbMainBase + 264u, RAW_MAX_OFFSET))); // +256 .zw
-        float  depthRejSlow = asfloat(cbMain.Load(min(cbMainBase + 124u, RAW_MAX_OFFSET))); // +112 .w
-        float  depthRejScale = select(motionFactor > 0.5f, cbMain256.x, depthRejSlow);
-        float  depthBias = cbMain256.y;
-
-        uint3 cbMain128 = cbMain.Load3(min(cbMainBase + 132u, RAW_MAX_OFFSET)); // +128 .yzw
-        int   maxHistA = asint(cbMain128.x);
-        int   maxHistB = asint(cbMain128.y);
-        float normalRejParam = asfloat(cbMain128.z);
-
-        // Vectorized 4-tap bilateral reprojection weights (Gather order: .w=(0,0), .z=(1,0), .x=(0,1), .y=(1,1)).
+        // Vectorized 4-tap bounds & non-zero depth check before fetching history metadata/normals.
         int2 basePos = int2(prevPixF);
         int2 maxCoordI = int2(maxCoord);
         bool x0Ok = (basePos.x >= 0) & (basePos.x < maxCoordI.x);
@@ -314,55 +279,92 @@ void main(uint3 dtid : SV_DispatchThreadID)
         bool y1Ok = ((basePos.y + 1) >= 0) & ((basePos.y + 1) < maxCoordI.y);
         bool4 tapValid = and(bool4(x0Ok & y1Ok, x1Ok & y1Ok, x1Ok & y0Ok, x0Ok & y0Ok), (gPrevDepth != 0.0f));
 
-        float invSafeZ = 1.0f / max(9.99999975e-06f, linearZ);
-        float4 dz = gPrevDepth - linearZ;
-        float4 relDz = min(abs(dz), abs(dz + depthBias)) * invSafeZ;
-        uint4  tapClass = gPrevMeta >> 6u;
-        float4 tapRough2 = (float4)((gPrevMeta >> 4u) & 3u) * 0.333333343f;
-        float4 tapHist = (float4)(gPrevMeta & 15u);
-
-        float4 disocc = select(tapClass == surfaceClass, saturate(relDz * depthRejScale), 1.0f);
-        float accNormalConf = 0.0f;
-
-        if (normalRejParam > 0.0f)
+        if (any(tapValid))
         {
-            float4 ex = mad(gPrevNormX, 2.0f, -1.0f);
-            float4 ey = mad(gPrevNormY, 2.0f, -1.0f);
-            float4 nz = 1.0f - abs(ex) - abs(ey);
-            float4 t  = saturate(-nz);
-            float4 ox = ex + select(ex >= 0.0f, -t, t);
-            float4 oy = ey + select(ey >= 0.0f, -t, t);
-            float4 invL = rsqrt(ox * ox + oy * oy + nz * nz);
-            float4 ndot = (ox * N.x + oy * N.y + nz * N.z) * invL;
-            disocc = select(ndot < 0.75f, 1.0f, disocc);
+            Texture2D<float4> prevMetaTex  = ResourceDescriptorHeap[min(tab1_128.x, NULL_VIEW_SLOT)];
+            uint4  gPrevMeta  = asuint(prevMetaTex.GatherRed(s0, gatherUV));
 
-            float normalMotionScale = normalRejParam * normalMotionTerm;
-            float4 nConf = select(tapValid, saturate(100.0f * ((0.00999999978f - normalMotionScale) + ndot)), 0.0f);
-            float maxNConf = max(max(nConf.x, nConf.y), max(nConf.z, nConf.w));
-            accNormalConf = select((surfaceClass - 1u) < 2u, maxNConf, select(any(tapValid), 1.0f, 0.0f));
-        }
+            // Reproject current position through previous view-projection to gauge parallax speed.
+            uint cbPrevVPBase;
+            ByteAddressBuffer cbPrevVP = open_cbv_word(tab1_768.w, cbPrevVPBase);
+            float4 r0 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 416u, RAW_MAX_OFFSET)));
+            float4 r1 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 432u, RAW_MAX_OFFSET)));
+            float4 r2 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 448u, RAW_MAX_OFFSET)));
+            float4 r3 = asfloat(cbPrevVP.Load4(min(cbPrevVPBase + 464u, RAW_MAX_OFFSET)));
 
-        float2 f = frac(prevPixF);
-        float2 omf = 1.0f - f;
-        float4 bilinW = float4(omf.x * f.y, f.x * f.y, f.x * omf.y, omf.x * omf.y);
-        reprojW = select(tapValid, bilinW * (1.0f - disocc), 0.0f);
+            float3 clipXYW = pos.x * r0.xyw + pos.y * r1.xyw + pos.z * r2.xyw + r3.xyw;
+            float2 clipNdc = clipXYW.xy / clipXYW.z;
+            float du = mad(-0.5f, clipNdc.x, prevUV.x - 0.5f);
+            float dv = prevUV.y - mad(clipNdc.y, -0.5f, 0.5f);
+            float uvDiff = sqrt(du * du + dv * dv);
+            float motionFactor = saturate(999.999939f * uvDiff);
+            float normalMotionTerm = saturate(250.0f * uvDiff);
 
-        float wSum = reprojW.x + reprojW.y + reprojW.z + reprojW.w;
-        if (wSum > 0.0f)
-        {
-            float invWSum = 1.0f / wSum;
-            reprojW *= invWSum;
+            float maxPrevDepth = max(max(gPrevDepth.w, gPrevDepth.z), max(gPrevDepth.x, gPrevDepth.y));
+            negMaxPrevDepth = -maxPrevDepth;
 
-            float histSum = dot(reprojW, tapHist);
-            int histCount = (int)mad(histSum, 1.0f, 0.5f) + 1;
+            float2 cbMain256 = asfloat(cbMain.Load2(min(cbMainBase + 264u, RAW_MAX_OFFSET))); // +256 .zw
+            float  depthRejSlow = asfloat(cbMain.Load(min(cbMainBase + 124u, RAW_MAX_OFFSET))); // +112 .w
+            float  depthRejScale = select(motionFactor > 0.5f, cbMain256.x, depthRejSlow);
+            float  depthBias = cbMain256.y;
 
-            float4 depthPenalty = mad(-0.5f * saturate(64.0f * relDz), motionFactor, 1.0f);
-            float reprojConf = dot(reprojW, depthPenalty) * accNormalConf;
+            uint3 cbMain128 = cbMain.Load3(min(cbMainBase + 132u, RAW_MAX_OFFSET)); // +128 .yzw
+            int   maxHistA = asint(cbMain128.x);
+            int   maxHistB = asint(cbMain128.y);
+            float normalRejParam = asfloat(cbMain128.z);
 
-            // Load previous exposure, previous diffuse history, and half-res bilateral AO.
-            uint prevExpBase;
-            ByteAddressBuffer prevExpBuf = open_raw_word(table_word_at(t0Base, 1216u), prevExpBase);
-            prevExp = asfloat(prevExpBuf.Load(raw_off(prevExpBase, 0u)));
+            float invSafeZ = 1.0f / max(9.99999975e-06f, linearZ);
+            float4 dz = gPrevDepth - linearZ;
+            float4 relDz = min(abs(dz), abs(dz + depthBias)) * invSafeZ;
+            uint4  tapClass = gPrevMeta >> 6u;
+            float4 tapRough2 = (float4)((gPrevMeta >> 4u) & 3u) * 0.333333343f;
+            float4 tapHist = (float4)(gPrevMeta & 15u);
+
+            float4 disocc = select(tapClass == surfaceClass, saturate(relDz * depthRejScale), 1.0f);
+            float accNormalConf = 0.0f;
+
+            if ((normalRejParam > 0.0f) & any(and(tapValid, disocc < 1.0f)))
+            {
+                Texture2D<float4> prevNormTex = ResourceDescriptorHeap[min(tab1_384.z, NULL_VIEW_SLOT)];
+                float4 gPrevNormX = prevNormTex.GatherRed(s0, gatherUV);
+                float4 gPrevNormY = prevNormTex.GatherGreen(s0, gatherUV);
+                float4 ex = mad(gPrevNormX, 2.0f, -1.0f);
+                float4 ey = mad(gPrevNormY, 2.0f, -1.0f);
+                float4 nz = 1.0f - abs(ex) - abs(ey);
+                float4 t  = saturate(-nz);
+                float4 ox = ex + select(ex >= 0.0f, -t, t);
+                float4 oy = ey + select(ey >= 0.0f, -t, t);
+                float4 invL = rsqrt(ox * ox + oy * oy + nz * nz);
+                float4 ndot = (ox * N.x + oy * N.y + nz * N.z) * invL;
+                disocc = select(ndot < 0.75f, 1.0f, disocc);
+
+                float normalMotionScale = normalRejParam * normalMotionTerm;
+                float4 nConf = select(tapValid, saturate(100.0f * ((0.00999999978f - normalMotionScale) + ndot)), 0.0f);
+                float maxNConf = max(max(nConf.x, nConf.y), max(nConf.z, nConf.w));
+                accNormalConf = select((surfaceClass - 1u) < 2u, maxNConf, 1.0f);
+            }
+
+            float2 f = frac(prevPixF);
+            float2 omf = 1.0f - f;
+            float4 bilinW = float4(omf.x * f.y, f.x * f.y, f.x * omf.y, omf.x * omf.y);
+            reprojW = select(tapValid, bilinW * (1.0f - disocc), 0.0f);
+
+            float wSum = reprojW.x + reprojW.y + reprojW.z + reprojW.w;
+            if (wSum > 0.0f)
+            {
+                float invWSum = 1.0f / wSum;
+                reprojW *= invWSum;
+
+                float histSum = dot(reprojW, tapHist);
+                int histCount = (int)mad(histSum, 1.0f, 0.5f) + 1;
+
+                float4 depthPenalty = mad(-0.5f * saturate(64.0f * relDz), motionFactor, 1.0f);
+                float reprojConf = dot(reprojW, depthPenalty) * accNormalConf;
+
+                // Load previous exposure, previous diffuse history, and half-res bilateral AO.
+                uint prevExpBase;
+                ByteAddressBuffer prevExpBuf = open_raw_word(table_word_at(t0Base, 1216u), prevExpBase);
+                prevExp = asfloat(prevExpBuf.Load(raw_off(prevExpBase, 0u)));
 
             Texture2D<float4> prevDiffTex = ResourceDescriptorHeap[min(tab1_256.y, NULL_VIEW_SLOT)];
             float4 gDiffR = prevDiffTex.GatherRed(s1, gatherUV);
@@ -423,6 +425,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
             float3 blended  = lerp(curComp, prevComp, blendFactor);
             diffOut = select(blended > 1.0f, blended * blended, blended);
         }
+        }
     }
 
     // 6. Store diffuse GI, signed linear depth, octahedral normal, and packed history metadata.
@@ -476,7 +479,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
                 mad(pr0.x, prevNdc.x, mad(pr0.y, prevNdc.y, pr0.z)),
                 mad(pr1.x, prevNdc.x, mad(pr1.y, prevNdc.y, pr1.z)),
                 mad(pr2.x, prevNdc.x, mad(pr2.y, prevNdc.y, pr2.z)));
-            float3 prevDir = normalize(prevRay * negMaxPrevDepth);
+            float3 prevDir = -normalize(prevRay);
             float3 curDir  = normalize(pos);
             viewAlign = saturate((-dot(curDir, prevDir) - 0.995000005f) * 200.000198f);
         }

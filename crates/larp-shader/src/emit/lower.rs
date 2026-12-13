@@ -6345,10 +6345,18 @@ impl<'a> Lower<'a> {
         if self.same_fsrc(inst, 0, 1) {
             return self.s.m.bin(c, Bin::Mul, a, a);
         }
+        // `0 * anything = +0` by legacy rule: constant `±0.0` short-circuits immediately.
+        if self.s.m.f32_value(a) == Some(0.0) || self.s.m.f32_value(b) == Some(0.0) {
+            return self.s.m.f32(0);
+        }
+        // If either factor is a finite non-zero normal constant, `0 * Inf/NaN` is
+        // mathematically impossible even when the other factor may be non-finite.
+        let one_nonzero_normal = self.s.m.float_k(a).is_some_and(|k| k.is_normal())
+            || self.s.m.float_k(b).is_some_and(|k| k.is_normal());
         let fast = super::shader_opt() & super::FAST_MUL_LEGACY != 0
             && !self.has_class_check
-            && !self.s.m.may_be_non_finite(a, 5)
-            && !self.s.m.may_be_non_finite(b, 5);
+            && (one_nonzero_normal
+                || (!self.s.m.may_be_non_finite(a, 5) && !self.s.m.may_be_non_finite(b, 5)));
         legacy_product(&mut self.s.m, c, a, b, fast)
     }
 
@@ -10550,13 +10558,11 @@ impl<'a> Lower<'a> {
         )
     }
 
-    /// The dword at the computed byte `a` (taken down to a dword's start,
-    /// as a constant buffer's rows are read) of the constants at byte `at`
-    /// of raw buffer `h` ([`Self::table_constants`]).
-    fn constants_dword(&mut self, h: V, at: V, a: V) -> V {
+    /// Same as [`Self::constants_dword`] when `a` is already dword-aligned
+    /// (`(byte & !3) + 4 * k`), keeping `+ 4 * k` at the top level so
+    /// `coalesce_raw_loads` can merge multi-dword CBV fetches into `Load2/3/4`.
+    fn constants_dword_aligned(&mut self, h: V, at: V, a: V) -> V {
         let c = self.cur;
-        let whole = self.s.m.i32(!3);
-        let a = self.s.m.bin(c, Bin::And, a, whole);
         let byte = self.s.m.bin(c, Bin::Add, at, a);
         let iu = self.s.m.undef(self.s.t.i32);
         let mask = self.s.m.i8(1);
@@ -10571,6 +10577,16 @@ impl<'a> Lower<'a> {
         );
         let x = self.s.m.extract(c, r, 0);
         self.as_int(x)
+    }
+
+    /// The dword at the computed byte `a` (taken down to a dword's start,
+    /// as a constant buffer's rows are read) of the constants at byte `at`
+    /// of raw buffer `h` ([`Self::table_constants`]).
+    fn constants_dword(&mut self, h: V, at: V, a: V) -> V {
+        let c = self.cur;
+        let whole = self.s.m.i32(!3);
+        let a = self.s.m.bin(c, Bin::And, a, whole);
+        self.constants_dword_aligned(h, at, a)
     }
 
     /// A read of the table's constant view `src` names, for
@@ -14975,11 +14991,21 @@ impl<'a> Lower<'a> {
                 Some((h, _)) => h,
                 None => self.handle(site, src, false, (13, 0x1_0000))?,
             };
+            let aligned_byte = if placed.is_some() {
+                let whole = self.s.m.i32(!3);
+                self.s.m.bin(c, Bin::And, byte, whole)
+            } else {
+                byte
+            };
             for k in 0..count {
-                let four = self.s.m.i32(4 * k);
-                let a = self.s.m.bin(c, Bin::Add, byte, four);
+                let a = if k == 0 {
+                    aligned_byte
+                } else {
+                    let four = self.s.m.i32(4 * k);
+                    self.s.m.bin(c, Bin::Add, aligned_byte, four)
+                };
                 let x = match placed {
-                    Some((_, at)) => self.constants_dword(h, at, a),
+                    Some((_, at)) => self.constants_dword_aligned(h, at, a),
                     None => self.cbuffer_dword(h, a),
                 };
                 self.write(inst, Reg::V(reg + k as u8), x, guard);
