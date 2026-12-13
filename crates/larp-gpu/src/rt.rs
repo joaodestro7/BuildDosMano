@@ -2307,10 +2307,10 @@ struct Job {
     /// A build's in a reserved block: the span of its destination's bytes, and the bytes it was
     /// taken for ([`placed`]).
     span: Option<(Arc<Span>, u64)>,
-    /// A build's: its range of the title's scratch buffer, the host address and the bytes
-    /// ([`title_scratch`]). `None` for a rehydrate's: the title gives a rehydrate no scratch,
-    /// and the layer's own is used.
-    scratch: Option<(u64, u64)>,
+    /// A build's: its range of the title's scratch buffer, the host address,
+    /// the bytes, and the host scratch resource ([`title_scratch`]). `None` for
+    /// a rehydrate's: the title gives a rehydrate no scratch, and the layer's own is used.
+    scratch: Option<(u64, u64, ID3D12Resource)>,
     /// Where the title asks for the structure's compacted size (its post-build
     /// descriptions' destinations).
     posts: Vec<u64>,
@@ -2388,7 +2388,7 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
 /// reuse the buffer the title puts an unordered access barrier, as on the console. Refused,
 /// counted (the record at `dest` ends), when the description names no scratch, the address
 /// is in no memory the card owns, or its host address is not on 256 bytes.
-fn title_scratch(dest: u64, at: u64, all: &[u64]) -> Option<(u64, u64)> {
+fn title_scratch(dest: u64, at: u64, all: &[u64]) -> Option<(u64, u64, ID3D12Resource)> {
     let refuse = |why: usize| {
         C[why].fetch_add(1, Ordering::Relaxed);
         map().as_mut().and_then(|m| gone(m, dest));
@@ -2415,8 +2415,9 @@ fn title_scratch(dest: u64, at: u64, all: &[u64]) -> Option<(u64, u64)> {
     if !gpu.is_multiple_of(256) {
         return refuse(C_SCRATCH_UNALIGNED);
     }
+    let resource = copy.buffer.clone();
     COPIES.with(|c| c.borrow_mut().push((copy, at, range)));
-    Some((gpu, range))
+    Some((gpu, range, resource))
 }
 
 fn ordered_scratch_addresses(addresses: &[u64]) -> std::borrow::Cow<'_, [u64]> {
@@ -3526,13 +3527,10 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     if decoded > 0
         && let Some(out) = buffer(decoded, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "ray tracing decoded inputs")
     {
-        // The decoders can read title shader writes, just like the builds.
+        // `out` was just freshly allocated above and has never been written, so
+        // no pre-decode UAV barrier on `out` is required.
         // SAFETY: an open list and a live buffer.
-        let base = unsafe {
-            // Scoped to the decoded-inputs buffer the passes below write.
-            l.list.ResourceBarrier(&[resource_uav_barrier(&out)]);
-            out.GetGPUVirtualAddress()
-        };
+        let base = unsafe { out.GetGPUVirtualAddress() };
         let mut at = 0u64;
         if jobs.iter().any(|j| !j.decodes.is_empty()) {
             ready.decode.bind(l);
@@ -3673,6 +3671,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     // Each build's scratch: the title's (a host address) or a range of the layer's buffer (an
     // offset in it, for a rehydrate).
     let mut build_memory = Vec::new();
+    let mut title_scratches: Vec<ID3D12Resource> = Vec::new();
     let mut scratch_len = 0u64;
     // The bottom levels' copies to write (job, range).
     let mut writes: Vec<(usize, Arc<Range>)> = Vec::new();
@@ -3783,12 +3782,15 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             let scratch = match job.scratch {
                 // (an update the layer makes a full build needs the full build's scratch, more
                 // than the title gave it)
-                Some((_, range)) if need > range => {
+                Some((_, range, _)) if need > range => {
                     C[C_SCRATCH_SHORT].fetch_add(1, Ordering::Relaxed);
                     gone(m, job.dest);
                     continue;
                 }
-                Some((at, _)) => Ok(at),
+                Some((at, _, ref scratch_res)) => {
+                    collect_build_resource(&mut title_scratches, scratch_res);
+                    Ok(at)
+                }
                 None => {
                     let at = scratch_len;
                     scratch_len += need.max(1).next_multiple_of(256);
@@ -4005,9 +4007,6 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     unsafe {
         // (the post-build buffer's GPU address: a live buffer)
         let post_gpu = post.as_ref().map_or(0, |p| p.resource.GetGPUVirtualAddress());
-        // Whether any build's scratch is the title's (its resource is not
-        // known here, so an inter-build barrier then stays global).
-        let title_scratch = build_memory.iter().any(|(at, ..)| at.is_ok());
         let mut batch = (descs.len() > 1).then(BuildBatch::default);
         for ((desc, k, slot), (at, scratch_size, result_size)) in descs.iter_mut().zip(build_memory) {
             desc.ScratchAccelerationStructureData = match at {
@@ -4023,7 +4022,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                     scratch_size,
                 )
             }) {
-                l4.ResourceBarrier(&build_barriers(&build_resources, scratch.as_ref(), title_scratch));
+                l4.ResourceBarrier(&build_barriers(&build_resources, scratch.as_ref(), &title_scratches));
             }
             let info = slot.map(|s| D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC {
                 DestBuffer: post_gpu + 8 * u64::from(s),
@@ -4138,11 +4137,7 @@ mod uav_barrier_tests {
         let global = uav_barrier();
         assert_eq!(global.Type, D3D12_RESOURCE_BARRIER_TYPE_UAV);
         assert!(is_global(&global));
-        // A build on the title's scratch (resource unknown) stays global too.
-        let titled = build_barriers(&[], None, true);
-        assert_eq!(titled.len(), 1);
-        assert!(is_global(&titled[0]));
-        let no_scratch = build_barriers(&[], None, false);
+        let no_scratch = build_barriers(&[], None, &[]);
         assert_eq!(no_scratch.len(), 1);
         assert!(is_global(&no_scratch[0]));
     }
@@ -4532,18 +4527,15 @@ fn uav_barriers_or_global<'a>(resources: impl IntoIterator<Item = &'a ID3D12Reso
 }
 
 /// The UAV barriers that must precede a build whose batch cannot overlap
-/// the builds before it: scoped to every build destination (and the
-/// layer's scratch) when those resources are all known; global when a
-/// build uses the title's scratch, whose resource is not known here.
+/// the builds before it: scoped to every build destination, the layer's
+/// scratch, and any title scratch resources used by the batch (avoiding
+/// GPU-wide global UAV barriers whenever specific resources are known).
 fn build_barriers(
     resources: &[ID3D12Resource],
     scratch: Option<&ID3D12Resource>,
-    title_scratch: bool,
+    title_scratches: &[ID3D12Resource],
 ) -> Vec<D3D12_RESOURCE_BARRIER> {
-    if title_scratch {
-        return vec![uav_barrier()];
-    }
-    uav_barriers_or_global(resources.iter().chain(scratch))
+    uav_barriers_or_global(resources.iter().chain(scratch).chain(title_scratches))
 }
 
 /// Adds `resource` to the distinct build destinations `resources`.

@@ -220,7 +220,7 @@ static GROWTH: [Mutex<()>; KINDS] = [const { Mutex::new(()) }; KINDS];
 // It is independent of the texture arena, which itself needs upload heaps.
 static UPLOAD_GROWTH: crate::refill::Refill = crate::refill::Refill::new();
 const UPLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
-const UPLOAD_LIMIT: usize = 8;
+const UPLOAD_LIMIT: usize = 4;
 const UPLOAD_IDLE_MS: u64 = 10_000;
 static PRESSURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -511,19 +511,26 @@ fn spare_idle(empty_since: Option<u64>, now: u64) -> bool {
     empty_since.is_some_and(|since| now.saturating_sub(since) >= SPARE_IDLE_MS)
 }
 
-/// Releases a cold, fully empty DEFAULT heap under local memory pressure.
+/// Releases a cold, fully empty DEFAULT heap under local memory pressure, or
+/// when more than one empty spare card heap has been sitting idle.
 /// The pool lock covers the age check and removal, so a racing allocation
 /// either gets the heap and clears its age or searches for another one.
 pub(crate) fn trim_idle_card_spare() {
-    if !crate::cardmem::tight_budget() || !crate::cardmem::figures().is_some_and(|f| f.used >= f.target()) {
-        return;
-    }
+    let under_pressure = crate::cardmem::tight_budget()
+        && crate::cardmem::figures().is_some_and(|f| f.used >= f.target());
     let now = crate::host::now_ms();
     let released = {
         let mut pools = pools();
-        pools[Kind::Card as usize].heaps.iter_mut()
-            .find(|h| h.as_ref().is_some_and(|h| spare_idle(h.empty_since, now)))
-            .and_then(Option::take)
+        let card = &mut pools[Kind::Card as usize];
+        let empty_count = card.heaps.iter().flatten().filter(|h| h.empty()).count();
+        if !under_pressure && empty_count <= 1 {
+            None
+        } else {
+            card.heaps
+                .iter_mut()
+                .find(|h| h.as_ref().is_some_and(|h| spare_idle(h.empty_since, now)))
+                .and_then(Option::take)
+        }
     };
     release(Kind::Card, released);
 }

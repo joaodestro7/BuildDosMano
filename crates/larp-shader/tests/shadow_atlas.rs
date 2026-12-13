@@ -167,7 +167,7 @@ fn shadow_candidates_keep_shifted_vector_loads_and_validate_rays_before_tracing(
     }
     let text = std::fs::read_to_string(dir.join("trace_shadow_rays.hlsli")).unwrap();
     for (load, count) in [
-        ("records.Load2(shadow_rays_shift_off(records_shift,", 1),
+        ("records.Load2(shadow_rays_shift_off(records_shift,", 3),
         ("records.Load4(shadow_rays_shift_off(records_shift,", 1),
         ("palette.Load3(shadow_rays_shift_off(palette_shift,", 2),
         ("buf_11832.Load2(shift_11832)", 1),

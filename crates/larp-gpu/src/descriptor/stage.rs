@@ -136,9 +136,10 @@ use crate::object::This;
 /// Slots a thread takes from the region at a time.
 const BLOCK: u32 = 256;
 /// Frames after its last use at which a kept view is let go, and how often
-/// the submitting thread looks.
-const IDLE_FRAMES: u64 = 4;
-const SWEEP_FRAMES: u64 = 4;
+/// the submitting thread looks. Keeping staged views warm for ~1s avoids
+/// evicting and rebuilding standing tables every 4 frames across render threads.
+const IDLE_FRAMES: u64 = 60;
+const SWEEP_FRAMES: u64 = 30;
 /// The views of per-frame memory a thread has in one set at most: past it
 /// the thread begins another set within the frame (a title that presents
 /// nothing for a long time has no frames to end one).
@@ -2400,6 +2401,7 @@ pub(crate) fn sweep() {
     }
     let now = frame + 1;
     let mut ended: Vec<Ended> = Vec::new();
+    let mut evicted_any = false;
     for (table, ranged, let_go) in [(&TABLE, &RANGED, N::LetGo), (&PLACED_TABLE, &RANGED_ENTRIES, N::LetGoPlaced)] {
         for (p, page) in table.0.iter().enumerate() {
             let Some(page) = page.get() else { continue };
@@ -2416,7 +2418,7 @@ pub(crate) fn sweep() {
                     continue;
                 }
                 if key != 0 {
-                    moved_now();
+                    evicted_any = true;
                 }
                 // (Busy: a making; looked at again next time.)
                 let Ok(mut held) = e.kept.try_lock() else { continue };
@@ -2469,6 +2471,9 @@ pub(crate) fn sweep() {
         // Out of their map and its index, they end (batched into one `ORDER` lock below).
         ended.extend(gone.into_iter().map(Ended::Kept));
         drop(unindexed);
+    }
+    if evicted_any {
+        moved_now();
     }
     retire_all(ended);
     // Threads that make views of per-frame memory no more: their sets end.

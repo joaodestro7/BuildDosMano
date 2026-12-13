@@ -1315,7 +1315,7 @@ pub(crate) fn wait(list: &HostList, wait: Wait) {
     crate::passes::by(wait.site());
     list.note_gpu_barrier_work();
     list.bump_indirect_epoch();
-    record(&list.list7, &[wait.global()], &[]);
+    record_on(&list.list7, list.compute, &[wait.global()], &[]);
 }
 
 /// Sanitizes an enhanced-barrier `D3D12_BARRIER_SYNC` mask for a
@@ -1435,12 +1435,46 @@ fn sanitize_compute_texture(b: &Texture) -> Texture {
 }
 
 /// One `Barrier` call of the global barriers `globals` and the texture
-/// barriers `textures` (not both empty), a group of each kind there is.
-fn record(list7: &ID3D12GraphicsCommandList7, globals: &[Global], textures: &[Texture]) {
-    let on_compute = crate::queues::async_compute()
-        && unsafe { list7.GetType() }
-            == windows::Win32::Graphics::Direct3D12::D3D12_COMMAND_LIST_TYPE_COMPUTE;
+/// barriers `textures` (not both empty), when the caller already knows whether
+/// `list7` is a compute list (avoiding a per-barrier COM `GetType()` query).
+fn record_on(list7: &ID3D12GraphicsCommandList7, is_compute: bool, globals: &[Global], textures: &[Texture]) {
+    let on_compute = is_compute && crate::queues::async_compute();
     if on_compute {
+        // Fast stack path for the common case (<= 8 barriers), avoiding heap allocs.
+        if globals.len() <= 8 && textures.len() <= 8 {
+            let mut g_buf = [FULL; 8];
+            for (dst, src) in g_buf.iter_mut().zip(globals) {
+                *dst = sanitize_compute_global(src);
+            }
+            let mut groups = [D3D12_BARRIER_GROUP::default(), D3D12_BARRIER_GROUP::default()];
+            let mut count = 0;
+            if !globals.is_empty() {
+                groups[count] = D3D12_BARRIER_GROUP {
+                    Type: D3D12_BARRIER_TYPE_GLOBAL,
+                    NumBarriers: globals.len() as u32,
+                    Anonymous: D3D12_BARRIER_GROUP_0 { pGlobalBarriers: g_buf.as_ptr().cast() },
+                };
+                count += 1;
+            }
+            if !textures.is_empty() {
+                let mut t_buf = [textures[0]; 8];
+                for (dst, src) in t_buf.iter_mut().zip(textures) {
+                    *dst = sanitize_compute_texture(src);
+                }
+                groups[count] = D3D12_BARRIER_GROUP {
+                    Type: D3D12_BARRIER_TYPE_TEXTURE,
+                    NumBarriers: textures.len() as u32,
+                    Anonymous: D3D12_BARRIER_GROUP_0 { pTextureBarriers: t_buf.as_ptr().cast() },
+                };
+                count += 1;
+                // SAFETY: an open compute list; `g_buf` and `t_buf` outlive the call.
+                unsafe { list7.Barrier(&groups[..count]) };
+                return;
+            }
+            // SAFETY: an open compute list; `g_buf` outlives the call.
+            unsafe { list7.Barrier(&groups[..count]) };
+            return;
+        }
         let g: Vec<Global> = globals.iter().map(sanitize_compute_global).collect();
         let t: Vec<Texture> = textures.iter().map(sanitize_compute_texture).collect();
         let mut groups = [D3D12_BARRIER_GROUP::default(), D3D12_BARRIER_GROUP::default()];
@@ -1487,6 +1521,15 @@ fn record(list7: &ID3D12GraphicsCommandList7, globals: &[Global], textures: &[Te
     // and `Texture` `D3D12_TEXTURE_BARRIER`'s, the barriers outlive the
     // call, and the textures they borrow are held by the caller.
     unsafe { list7.Barrier(&groups[..count]) };
+}
+
+/// One `Barrier` call of the global barriers `globals` and the texture
+/// barriers `textures` (not both empty), a group of each kind there is.
+fn record(list7: &ID3D12GraphicsCommandList7, globals: &[Global], textures: &[Texture]) {
+    let is_compute = crate::queues::async_compute()
+        && unsafe { list7.GetType() }
+            == windows::Win32::Graphics::Direct3D12::D3D12_COMMAND_LIST_TYPE_COMPUTE;
+    record_on(list7, is_compute, globals, textures);
 }
 
 /// One title barrier call, in its original order and group boundaries.
@@ -1568,7 +1611,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
                 list.note_gpu_barrier_work();
             }
             list.bump_indirect_epoch();
-            record(&list.list7, &read.kept, &read.textures);
+            record_on(&list.list7, list.compute, &read.kept, &read.textures);
             #[cfg(feature = "diagnostics")]
             recorded(list, stats::SITE_TITLE);
         }
@@ -1613,7 +1656,7 @@ pub(crate) fn sync_wait(list: &HostList) {
     crate::passes::by(stats::SITE_SYNC);
     list.note_barriers(&[FULL], &[]);
     list.bump_indirect_epoch();
-    record(&list.list7, &[FULL], &[]);
+    record_on(&list.list7, list.compute, &[FULL], &[]);
     #[cfg(feature = "diagnostics")]
     recorded(list, stats::SITE_SYNC);
 }

@@ -41,7 +41,7 @@ const LARGEST: u64 = 1 << 20;
 /// A buffer's placement alignment.
 const ALIGN: u64 = 1 << 16;
 /// What the heaps kept may hold past twice the copies alive.
-const SLACK: u64 = 64 << 20;
+const SLACK: u64 = 32 << 20;
 
 /// The bytes of copies placed and alive, and of the heaps that hold them
 /// (with the one placed in now).
@@ -115,32 +115,23 @@ struct Slabs<H> {
 }
 
 impl<H: Clone> Slabs<H> {
-    /// A heap and an offset in it, never placed before, for a buffer of
-    /// `size` bytes, made by `make` if the last does not hold it; `None`
-    /// for a copy to commit on its own.
-    fn place(&mut self, size: u64, make: impl FnOnce() -> Option<H>) -> Option<(H, u64, Placed)> {
-        if size == 0 || size > LARGEST {
-            return None;
-        }
-        let bytes = size.next_multiple_of(ALIGN);
+    /// Fast-path allocation from the current heap without creating a new one.
+    fn try_place_existing(&mut self, bytes: u64) -> Option<(H, u64, Placed)> {
         let counts = self.counts;
-        if let Some(n) = self.now.as_mut()
-            && let Some((at, end)) = fit(n.next, bytes)
-        {
-            n.next = end;
-            counts.live.fetch_add(bytes, Relaxed);
-            let placed = Placed {
-                book: n.book.clone(),
-                bytes,
-            };
-            return Some((n.heap.clone(), at, placed));
-        }
-        // The last heap is let go here: the copies in it hold it.
-        self.now = None;
-        if !may_grow(counts.live.load(Relaxed), counts.kept.load(Relaxed), bytes) {
-            return None;
-        }
-        let heap = make()?;
+        let n = self.now.as_mut()?;
+        let (at, end) = fit(n.next, bytes)?;
+        n.next = end;
+        counts.live.fetch_add(bytes, Relaxed);
+        let placed = Placed {
+            book: n.book.clone(),
+            bytes,
+        };
+        Some((n.heap.clone(), at, placed))
+    }
+
+    /// Install a freshly created heap and place the first `bytes` buffer in it.
+    fn install_and_place(&mut self, heap: H, bytes: u64) -> Option<(H, u64, Placed)> {
+        let counts = self.counts;
         counts.kept.fetch_add(HEAP, Relaxed);
         let book = Arc::new(Book { counts });
         let (at, end) = fit(0, bytes)?;
@@ -156,6 +147,63 @@ impl<H: Clone> Slabs<H> {
         });
         Some((heap, at, placed))
     }
+
+    /// A heap and an offset in it, never placed before, for a buffer of
+    /// `size` bytes, made by `make` if the last does not hold it; `None`
+    /// for a copy to commit on its own.
+    #[cfg(test)]
+    fn place(&mut self, size: u64, make: impl FnOnce() -> Option<H>) -> Option<(H, u64, Placed)> {
+        if size == 0 || size > LARGEST {
+            return None;
+        }
+        let bytes = size.next_multiple_of(ALIGN);
+        if let Some(hit) = self.try_place_existing(bytes) {
+            return Some(hit);
+        }
+        // The last heap is let go here: the copies in it hold it.
+        self.now = None;
+        if !may_grow(self.counts.live.load(Relaxed), self.counts.kept.load(Relaxed), bytes) {
+            return None;
+        }
+        let heap = make()?;
+        self.install_and_place(heap, bytes)
+    }
+}
+
+/// Place from a synchronized slab pool without holding `pool` across `make` (`CreateHeap`).
+fn place_locked<H: Clone>(
+    pool: &Mutex<Slabs<H>>,
+    growth: &Mutex<()>,
+    size: u64,
+    make: impl FnOnce() -> Option<H>,
+) -> Option<(H, u64, Placed)> {
+    if size == 0 || size > LARGEST {
+        return None;
+    }
+    let bytes = size.next_multiple_of(ALIGN);
+    {
+        let mut s = pool.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(hit) = s.try_place_existing(bytes) {
+            return Some(hit);
+        }
+    }
+    // Serialize heap growth without blocking threads that fit in an active slab.
+    let _g = growth.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut s = pool.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(hit) = s.try_place_existing(bytes) {
+            return Some(hit);
+        }
+        // The last heap is let go here: the copies in it hold it.
+        s.now = None;
+        if !may_grow(s.counts.live.load(Relaxed), s.counts.kept.load(Relaxed), bytes) {
+            return None;
+        }
+    }
+    // Run `CreateHeap` with `pool` unlocked so concurrent threads aren't stalled.
+    let heap = make()?;
+    let mut s = pool.lock().unwrap_or_else(|e| e.into_inner());
+    s.install_and_place(heap, bytes)
 }
 
 // The two heap types have different budgets and mapping requirements.
@@ -167,10 +215,12 @@ static SHARED_COUNTS: Counts = Counts {
 };
 static SLABS: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &COUNTS, now: None });
 static SHARED: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &SHARED_COUNTS, now: None });
+static SLABS_GROWTH: Mutex<()> = Mutex::new(());
+static SHARED_GROWTH: Mutex<()> = Mutex::new(());
 
 /// A fresh range for an owned copy, or None to commit on its own.
 pub(crate) fn place(size: u64) -> Option<(ID3D12Heap, u64, Placed)> {
-    SLABS.lock().unwrap_or_else(|e| e.into_inner()).place(size, || make(false))
+    place_locked(&SLABS, &SLABS_GROWTH, size, || make(false))
 }
 
 /// Adapted from larpcity/larp#5400. Retain the heap on the resource
@@ -182,7 +232,7 @@ pub(crate) fn shadow_buffer(size: u64, shared: bool) -> Option<(windows::Win32::
         return None;
     }
     let (heap, offset, placed) = if shared {
-        SHARED.lock().unwrap_or_else(|e| e.into_inner()).place(size, || make(true))?
+        place_locked(&SHARED, &SHARED_GROWTH, size, || make(true))?
     } else {
         place(size)?
     };

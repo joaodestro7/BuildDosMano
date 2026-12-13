@@ -141,9 +141,9 @@ void comp_main()
     uint _142 = 1520u + _115;
     uint _152 = asuint(asfloat(heap_ByteAddressBuffer(_103).Load<uint>((min(((_142 < _115) ? 1520u : _142), 2147483584u) >> 2u) * 4 + 0)));
     uint _153 = 76u + _135;
-    float _161 = asfloat(heap_ByteAddressBuffer(_126).Load<uint>((min(((_153 < _135) ? 76u : _153), 2147483584u) >> 2u) * 4 + 0));
-    uint _162 = 80u + _135;
-    float _170 = asfloat(heap_ByteAddressBuffer(_126).Load<uint>((min(((_162 < _135) ? 80u : _162), 2147483584u) >> 2u) * 4 + 0));
+    uint2 _vld__161 = heap_ByteAddressBuffer(_126).Load2((min(((_153 < _135) ? 76u : _153), 2147483584u) >> 2u) * 4);
+    float _161 = asfloat(_vld__161.x);
+    float _170 = asfloat(_vld__161.y);
     uint _173 = (_152 & 1u) | _140;
     uint _176 = (((_152 + 1u) >> 1u) & 1u) | _141;
     float _179 = 0.5f + float(_173);

@@ -608,16 +608,28 @@ pub(crate) enum Bound {
 /// [`PART`] groups in x at a render size the layer gives.
 /// By hash, in order.
 const OVER: &[&str] = &[
+    "03e3e26783a5799b", // CS_RayBudgeting_Cull_RayBinning: full-res Ultra GI
+    "08e50a381bf0a55d", // RaytraceVBuffer_RayBinning_ShaderBinning_Shared: wave32 >65,535 at Ultra GI
     "0ea6fac38d096770", // DenoiseShadowMaskLDSPacked: by content
+    "0fa0a1fcb90a8d21", // RaytraceVBuffer_ShaderBinning: wave32 >65,535 at Ultra GI
     "1f1fbd86759b3da2", // ProjDecalReduceClassification_Scalarized: 129,600 at 2160p
     "2dc364df5d3278b8", // FinalGather_0_1_1_0: 115,200 at 1440p
     "34992f2b65a789a5", // TemporalResolve1_Alpha: 129,600 at 2160p
+    "36f04a4ed0ad1d9b", // GatherAlphaVBuffer_WithFar: wave32 >65,535 at Ultra GI
+    "381ef16494cc782d", // RaytraceVBuffer_ShaderBinning_WithFar: wave32 >65,535 at Ultra GI
+    "3d121c93c7f9a057", // GatherAlphaVBuffer: wave32 >65,535 at Ultra GI
+    "41d9434155880e8a", // RaytraceVBuffer_RayBinning_ShaderBinning_Mixed: wave32 >65,535 at Ultra GI
     "559d9f0184e15fe3", // TraceShadowRays_Checkerboard: by content
+    "6d7fe7745ab9c6d8", // RaytraceVBuffer_RayBinning_ShaderBinning_Mixed_WithFar: wave32 >65,535 at Ultra GI
+    "7168dd781ca7efb9", // CS_RayPrePass_Opaque_SSR: full-res Ultra GI
     "71883e40620a567a", // TemporalResolve2_Opaque_FrameStatistics: 129,600 at 2160p
+    "8e5d070d8d4793ea", // RaytraceVBuffer_RayBinning_ShaderBinning_Shared_WithFar: wave32 >65,535 at Ultra GI
     "940c2635dc1312f4", // FinalGather_1_1_1_0: 115,200 at 1440p
     "b96880482a17f632", // ProjDecalReduceClassification_Vectorized
     "c4183d3cbee28e8e", // ProjDecalResolve_Vectorized
     "cad2edef5ecea3ba", // Transmission: 129,600 at 2160p
+    "d2b169b82f67ec5b", // CS_RayPrePass_Alpha: full-res Ultra GI
+    "dd411d22d78b3625", // CS_GenerateRayBins: full-res Ultra GI
     "e4a9f58e3acfcf7b", // ProjDecalResolve_Scalarized
 ];
 
@@ -712,19 +724,11 @@ const BOUNDED: &[(&str, Bound)] = &[
 /// RT lighting dispatches that normally bypass the clamp. Adapted from
 /// shadow9owo's iceboerg00/larp-amd#873 (82e580c). Keep sorted by hash.
 const GUARDED: &[&str] = &[
-    "08e50a381bf0a55d", // RaytraceVBuffer_RayBinning_ShaderBinning_Shared
     "0f9382de73901605", // ScreenProbes_TraceRays_BVH_Shared_ShaderBinning
-    "0fa0a1fcb90a8d21", // RaytraceVBuffer_ShaderBinning
     "117143a278e9a631", // ScreenSpaceBentConesCheckerboard
     "306e8053bb5c7b83", // ScreenProbes_TraceRays_RayBinning_BVH_Shared_ShaderBinning_WithFar
     "3592426e3e9142d8", // Primary_GatherVBuffer_WithFar
-    "36f04a4ed0ad1d9b", // GatherAlphaVBuffer_WithFar
-    "381ef16494cc782d", // RaytraceVBuffer_ShaderBinning_WithFar
     "3adb6fc86da11a5b", // ScreenProbes_TraceRays_RayBinning_BVH_Shared_ShaderBinning
-    "3d121c93c7f9a057", // GatherAlphaVBuffer
-    "41d9434155880e8a", // RaytraceVBuffer_RayBinning_ShaderBinning_Mixed
-    "6d7fe7745ab9c6d8", // RaytraceVBuffer_RayBinning_ShaderBinning_Mixed_WithFar
-    "8e5d070d8d4793ea", // RaytraceVBuffer_RayBinning_ShaderBinning_Shared_WithFar
     "9ac4b1d124bf5473", // ScreenProbes_TraceRays_RayBinning_BVH_Mixed_ShaderBinning
     "a74a0746279f960d", // IrradianceCache_GatherVBuffer
     "aeb93e0888250bd3", // Primary_GatherVBuffer

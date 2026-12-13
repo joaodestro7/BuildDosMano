@@ -532,29 +532,15 @@ void comp_main()
                                     float _3948 = mad(_990, _3666, _1150);
                                     uint _3949 = ((asuint(asfloat(heap_srv_raw(_3931).Load<uint>(shifted(_3931, (min((_3923 + 60u), 2147483584u) >> 2u) * 4 + 0)))) >> 16u) + (1023u & _3915)) << 5u;
                                     uint _3955 = min(asuint(asfloat(_39.Load<uint>((min((((_147 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u);
-                                    float4 _4018 = heap_tex2d(NonUniformResourceIndex(min(min(((asuint(asfloat(heap_srv_raw(_3931).Load<uint>(shifted(_3931, (min((_3923 + 48u), 2147483584u) >> 2u) * 4 + 0)))) << 5u) >> 5u), 606782u), 999999u))).SampleLevel(_55, float2(mad(asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min(_3949, 2147483584u) >> 2u) * 4 + 0))), _3880, mad(asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 4u), 2147483584u) >> 2u) * 4 + 0))), _3922, mad(asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 8u), 2147483584u) >> 2u) * 4 + 0))), _3948, asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 12u), 2147483584u) >> 2u) * 4 + 0)))))), mad(asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 16u), 2147483584u) >> 2u) * 4 + 0))), _3880, mad(asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 20u), 2147483584u) >> 2u) * 4 + 0))), _3922, mad(asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 24u), 2147483584u) >> 2u) * 4 + 0))), _3948, asfloat(heap_srv_raw(_3955).Load<uint>(shifted(_3955, (min((_3949 + 28u), 2147483584u) >> 2u) * 4 + 0))))))), 0.0f);
-                                    uint _4021 = asuint(_4018.x);
-                                    uint _4025 = _4021 & 2147483647u;
-                                    uint _4026 = _4025 - 939524096u;
-                                    uint _4032 = ((_4026 + 4095u) + ((_4026 >> 13u) & 1u)) >> 13u;
-                                    uint _4038 = _4025 >> 23u;
-                                    uint _4040 = 126u - _4038;
-                                    uint _4043 = (_4040 > 31u) ? 31u : _4040;
-                                    uint _4049 = (_4038 == 0u) ? 0u : ((_4025 & 8388607u) | 8388608u);
-                                    uint _4050 = _4049 >> _4043;
-                                    uint _4051 = _4043 - 1u;
-                                    uint _4074 = asuint(_4018.y);
-                                    uint _4077 = _4074 & 2147483647u;
-                                    uint _4078 = _4077 - 939524096u;
-                                    uint _4083 = ((_4078 + 4095u) + ((_4078 >> 13u) & 1u)) >> 13u;
-                                    uint _4088 = _4077 >> 23u;
-                                    uint _4089 = 126u - _4088;
-                                    uint _4091 = (_4089 > 31u) ? 31u : _4089;
-                                    uint _4095 = (_4088 == 0u) ? 0u : ((_4077 & 8388607u) | 8388608u);
-                                    uint _4096 = _4095 >> _4091;
-                                    uint _4097 = _4091 - 1u;
+                                    ByteAddressBuffer _mb_4018 = heap_srv_raw(_3955);
+                                    uint _ms_4018 = view_shifts.Load<uint>(min(_3955, 2097151u) * 4);
+                                    uint _mo0_4018 = (min(_3949, 2147483584u) >> 2u) * 4; uint _mp0_4018 = _mo0_4018 + _ms_4018;
+                                    uint _mo1_4018 = (min((_3949 + 16u), 2147483584u) >> 2u) * 4; uint _mp1_4018 = _mo1_4018 + _ms_4018;
+                                    float4 _mr0_4018 = asfloat(_mb_4018.Load4((_mp0_4018 < _ms_4018) ? _mo0_4018 : _mp0_4018));
+                                    float4 _mr1_4018 = asfloat(_mb_4018.Load4((_mp1_4018 < _ms_4018) ? _mo1_4018 : _mp1_4018));
+                                    float4 _4018 = heap_tex2d(NonUniformResourceIndex(min(min(((asuint(asfloat(heap_srv_raw(_3931).Load<uint>(shifted(_3931, (min((_3923 + 48u), 2147483584u) >> 2u) * 4 + 0)))) << 5u) >> 5u), 606782u), 999999u))).SampleLevel(_55, float2(mad(_mr0_4018.x, _3880, mad(_mr0_4018.y, _3922, mad(_mr0_4018.z, _3948, _mr0_4018.w))), mad(_mr1_4018.x, _3880, mad(_mr1_4018.y, _3922, mad(_mr1_4018.z, _3948, _mr1_4018.w)))), 0.0f);
                                     uint _4127 = min(asuint(asfloat(_39.Load<uint>((_1022 >> 2u) * 4 + 0))), 999999u);
-                                    uint _4135 = (((((_4025 > 2139095040u) ? (((_4025 >> 13u) & 1023u) | 32256u) : ((_4025 < 947912704u) ? (_4050 + (((_4049 >> _4051) & 1u) & (uint((_4049 & ((1u << _4051) - 1u)) != 0u) | (_4050 & 1u)))) : ((_4025 == 2139095040u) ? 31744u : ((_4032 >= 31744u) ? 31744u : _4032)))) | ((_4021 >> 16u) & 32768u)) | ((((_4077 > 2139095040u) ? (((_4077 >> 13u) & 1023u) | 32256u) : ((_4077 < 947912704u) ? (_4096 + (((_4095 >> _4097) & 1u) & (uint((_4095 & ((1u << _4097) - 1u)) != 0u) | (_4096 & 1u)))) : ((_4077 == 2139095040u) ? 31744u : ((_4083 >= 31744u) ? 31744u : _4083)))) | ((_4074 >> 16u) & 32768u)) << 16u)) >> 16u) & 65535u;
+                                    uint _4135 = f32tof16(_4018.y);
                                     _4143 = (_3669 && (_3670 && (_3672 && (spvUnpackHalf2x16(_4135).x >= asfloat(heap_srv_raw(_4127).Load<uint>(shifted(_4127, (min(((_3869 * 116u) + 84u), 2147483584u) >> 2u) * 4 + 0))))))) ? 4294967295u : 0u;
                                 }
                                 // J (0x15DC): v46 == -1 commits; the commit ends the lane's search.
@@ -562,6 +548,7 @@ void comp_main()
                                 {
                                     rq1.CommitNonOpaqueTriangleHit();
                                     rq1.Abort();
+                                    break;
                                 }
                             }
                             rq1_hit = rq1.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
@@ -737,29 +724,15 @@ void comp_main()
                                             float _7423 = mad(_990, _7147, _1150);
                                             uint _7424 = ((asuint(asfloat(heap_srv_raw(_7406).Load<uint>(shifted(_7406, (min((_7398 + 60u), 2147483584u) >> 2u) * 4 + 0)))) >> 16u) + (1023u & _7392)) << 5u;
                                             uint _7430 = min(asuint(asfloat(_39.Load<uint>((min((((_147 + 672u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u);
-                                            float4 _7492 = heap_tex2d(NonUniformResourceIndex(min(min(((asuint(asfloat(heap_srv_raw(_7406).Load<uint>(shifted(_7406, (min((_7398 + 48u), 2147483584u) >> 2u) * 4 + 0)))) << 5u) >> 5u), 606782u), 999999u))).SampleLevel(_55, float2(mad(asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min(_7424, 2147483584u) >> 2u) * 4 + 0))), _7357, mad(asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 4u), 2147483584u) >> 2u) * 4 + 0))), _7397, mad(asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 8u), 2147483584u) >> 2u) * 4 + 0))), _7423, asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 12u), 2147483584u) >> 2u) * 4 + 0)))))), mad(asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 16u), 2147483584u) >> 2u) * 4 + 0))), _7357, mad(asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 20u), 2147483584u) >> 2u) * 4 + 0))), _7397, mad(asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 24u), 2147483584u) >> 2u) * 4 + 0))), _7423, asfloat(heap_srv_raw(_7430).Load<uint>(shifted(_7430, (min((_7424 + 28u), 2147483584u) >> 2u) * 4 + 0))))))), 0.0f);
-                                            uint _7495 = asuint(_7492.x);
-                                            uint _7498 = _7495 & 2147483647u;
-                                            uint _7499 = _7498 - 939524096u;
-                                            uint _7504 = ((_7499 + 4095u) + ((_7499 >> 13u) & 1u)) >> 13u;
-                                            uint _7509 = _7498 >> 23u;
-                                            uint _7510 = 126u - _7509;
-                                            uint _7512 = (_7510 > 31u) ? 31u : _7510;
-                                            uint _7516 = (_7509 == 0u) ? 0u : ((_7498 & 8388607u) | 8388608u);
-                                            uint _7517 = _7516 >> _7512;
-                                            uint _7518 = _7512 - 1u;
-                                            uint _7539 = asuint(_7492.y);
-                                            uint _7542 = _7539 & 2147483647u;
-                                            uint _7543 = _7542 - 939524096u;
-                                            uint _7548 = ((_7543 + 4095u) + ((_7543 >> 13u) & 1u)) >> 13u;
-                                            uint _7553 = _7542 >> 23u;
-                                            uint _7554 = 126u - _7553;
-                                            uint _7556 = (_7554 > 31u) ? 31u : _7554;
-                                            uint _7560 = (_7553 == 0u) ? 0u : ((_7542 & 8388607u) | 8388608u);
-                                            uint _7561 = _7560 >> _7556;
-                                            uint _7562 = _7556 - 1u;
+                                            ByteAddressBuffer _mb_7492 = heap_srv_raw(_7430);
+                                            uint _ms_7492 = view_shifts.Load<uint>(min(_7430, 2097151u) * 4);
+                                            uint _mo0_7492 = (min(_7424, 2147483584u) >> 2u) * 4; uint _mp0_7492 = _mo0_7492 + _ms_7492;
+                                            uint _mo1_7492 = (min((_7424 + 16u), 2147483584u) >> 2u) * 4; uint _mp1_7492 = _mo1_7492 + _ms_7492;
+                                            float4 _mr0_7492 = asfloat(_mb_7492.Load4((_mp0_7492 < _ms_7492) ? _mo0_7492 : _mp0_7492));
+                                            float4 _mr1_7492 = asfloat(_mb_7492.Load4((_mp1_7492 < _ms_7492) ? _mo1_7492 : _mp1_7492));
+                                            float4 _7492 = heap_tex2d(NonUniformResourceIndex(min(min(((asuint(asfloat(heap_srv_raw(_7406).Load<uint>(shifted(_7406, (min((_7398 + 48u), 2147483584u) >> 2u) * 4 + 0)))) << 5u) >> 5u), 606782u), 999999u))).SampleLevel(_55, float2(mad(_mr0_7492.x, _7357, mad(_mr0_7492.y, _7397, mad(_mr0_7492.z, _7423, _mr0_7492.w))), mad(_mr1_7492.x, _7357, mad(_mr1_7492.y, _7397, mad(_mr1_7492.z, _7423, _mr1_7492.w)))), 0.0f);
                                             uint _7591 = min(asuint(asfloat(_39.Load<uint>((_1022 >> 2u) * 4 + 0))), 999999u);
-                                            uint _7599 = (((((_7498 > 2139095040u) ? (((_7498 >> 13u) & 1023u) | 32256u) : ((_7498 < 947912704u) ? (_7517 + (((_7516 >> _7518) & 1u) & (uint((_7516 & ((1u << _7518) - 1u)) != 0u) | (_7517 & 1u)))) : ((_7498 == 2139095040u) ? 31744u : ((_7504 >= 31744u) ? 31744u : _7504)))) | ((_7495 >> 16u) & 32768u)) | ((((_7542 > 2139095040u) ? (((_7542 >> 13u) & 1023u) | 32256u) : ((_7542 < 947912704u) ? (_7561 + (((_7560 >> _7562) & 1u) & (uint((_7560 & ((1u << _7562) - 1u)) != 0u) | (_7561 & 1u)))) : ((_7542 == 2139095040u) ? 31744u : ((_7548 >= 31744u) ? 31744u : _7548)))) | ((_7539 >> 16u) & 32768u)) << 16u)) >> 16u) & 65535u;
+                                            uint _7599 = f32tof16(_7492.y);
                                             _7607 = (_7150 && (_7151 && (_7153 && (spvUnpackHalf2x16(_7599).x >= asfloat(heap_srv_raw(_7591).Load<uint>(shifted(_7591, (min(((_7347 * 116u) + 84u), 2147483584u) >> 2u) * 4 + 0))))))) ? 4294967295u : 0u;
                                         }
                                         // J (0x2704): v45 == -1 commits; the commit ends the lane's search.
@@ -767,6 +740,7 @@ void comp_main()
                                         {
                                             rq2.CommitNonOpaqueTriangleHit();
                                             rq2.Abort();
+                                            break;
                                         }
                                     }
                                     rq2_hit = rq2.CommittedStatus() == COMMITTED_TRIANGLE_HIT;

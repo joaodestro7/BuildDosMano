@@ -297,9 +297,7 @@ bool candidate_decision(uint contribution, uint geometry, uint primitive, float 
         uint _6830 = _6827.x - 1u;
         uint _6819 = ((_6830 << 30u) >> 30u) | ((((_6830 >> 2u) & 16383u) | ((_6827.y - 1u) << 14u)) << 2u);
         uint _6864 = (((((_6827.x - 1u) >> 2u) & 16383u) | ((_6827.y - 1u) << 14u)) >> 14u) & 65535u;
-        uint _6877;
-        spvTextureSize(heap_tex2d_nu(min(min((_6815 >> 5u), 606782u), 999999u)), 0u, _6877);
-        uint _6883 = ((2415923116u | ((_6877 - 1u) << 16u)) >> 12u) & 15u;
+        uint _6883 = 0u;
         uint _6886 = _6883 & 31u;
         float _6889 = float(int((_6864 + 1u) >> _6886));
         float _6891 = float(int((((_6819 << 16u) >> 16u) + 1u) >> _6886));

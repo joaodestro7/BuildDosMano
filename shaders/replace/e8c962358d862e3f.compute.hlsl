@@ -177,27 +177,7 @@ uint candidate_decision(uint _6495, uint _6598, uint _6677, float _6434, float _
         float _6796 = _6786 + _6784;
         float _6797 = _6789 + _6791;
         float4 _6801 = heap_tex2d_nu(min(min(((asuint(asfloat(heap_srv_raw(_6709).Load<uint>(shifted(_6709, (min((_6701 + 48u), 2147483584u) >> 2u) * 4 + 0)))) << 5u) >> 5u), 606782u), 999999u)).SampleLevel(_55, float2(_6796, _6797), 0.0f);
-        uint _6804 = asuint(_6801.x);
-        uint _6808 = _6804 & 2147483647u;
-        uint _6809 = _6808 - 939524096u;
-        uint _6815 = ((_6809 + 4095u) + ((_6809 >> 13u) & 1u)) >> 13u;
-        uint _6821 = _6808 >> 23u;
-        uint _6823 = 126u - _6821;
-        uint _6826 = (_6823 > 31u) ? 31u : _6823;
-        uint _6832 = (_6821 == 0u) ? 0u : ((_6808 & 8388607u) | 8388608u);
-        uint _6833 = _6832 >> _6826;
-        uint _6834 = _6826 - 1u;
-        uint _6857 = asuint(_6801.y);
-        uint _6860 = _6857 & 2147483647u;
-        uint _6861 = _6860 - 939524096u;
-        uint _6866 = ((_6861 + 4095u) + ((_6861 >> 13u) & 1u)) >> 13u;
-        uint _6871 = _6860 >> 23u;
-        uint _6872 = 126u - _6871;
-        uint _6874 = (_6872 > 31u) ? 31u : _6872;
-        uint _6878 = (_6871 == 0u) ? 0u : ((_6860 & 8388607u) | 8388608u);
-        uint _6879 = _6878 >> _6874;
-        uint _6880 = _6874 - 1u;
-        uint _6903 = (((((_6808 > 2139095040u) ? (((_6808 >> 13u) & 1023u) | 32256u) : ((_6808 < 947912704u) ? (_6833 + (((_6832 >> _6834) & 1u) & (uint((_6832 & ((1u << _6834) - 1u)) != 0u) | (_6833 & 1u)))) : ((_6808 == 2139095040u) ? 31744u : ((_6815 >= 31744u) ? 31744u : _6815)))) | ((_6804 >> 16u) & 32768u)) | ((((_6860 > 2139095040u) ? (((_6860 >> 13u) & 1023u) | 32256u) : ((_6860 < 947912704u) ? (_6879 + (((_6878 >> _6880) & 1u) & (uint((_6878 & ((1u << _6880) - 1u)) != 0u) | (_6879 & 1u)))) : ((_6860 == 2139095040u) ? 31744u : ((_6866 >= 31744u) ? 31744u : _6866)))) | ((_6857 >> 16u) & 32768u)) << 16u)) >> 16u) & 65535u;
+        uint _6903 = f32tof16(_6801.y);
         _6911 = (_6437 && (_6438 && (_6440 && (spvUnpackHalf2x16(_6903).x >= asfloat(heap_srv_raw(_6686).Load<uint>(shifted(_6686, (min(((_6637 * 116u) + 84u), 2147483584u) >> 2u) * 4 + 0))))))) ? 4294967295u : 0u;
     }
     return _6911;
@@ -810,6 +790,7 @@ void comp_main()
                                     // The body's commit ends the lane's walk (action 0, as accept-first does).
                                     rq2.CommitNonOpaqueTriangleHit();
                                     rq2.Abort();
+                                    break;
                                 }
                             }
                             if (rq2.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
@@ -957,6 +938,7 @@ void comp_main()
                                             // The body's commit ends the lane's walk (action 0, as accept-first does).
                                             rq3.CommitNonOpaqueTriangleHit();
                                             rq3.Abort();
+                                            break;
                                         }
                                     }
                                     if (rq3.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
@@ -1419,6 +1401,7 @@ void comp_main()
                                                     // The body's commit ends the lane's walk (action 0, as accept-first does).
                                                     rq4.CommitNonOpaqueTriangleHit();
                                                     rq4.Abort();
+                                                    break;
                                                 }
                                             }
                                             if (rq4.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
@@ -1566,6 +1549,7 @@ void comp_main()
                                                             // The body's commit ends the lane's walk (action 0, as accept-first does).
                                                             rq5.CommitNonOpaqueTriangleHit();
                                                             rq5.Abort();
+                                                            break;
                                                         }
                                                     }
                                                     if (rq5.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
