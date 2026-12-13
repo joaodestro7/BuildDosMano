@@ -56,8 +56,10 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 /// Bytes of a stripe: the heap's title range is cut into stripes of this
-/// size from address 0.
-const SPAN: usize = 64 << 10;
+/// size from address 0. 4 KiB stripes keep small (~200 B) in-place updates
+/// from false-sharing with neighboring in-flight writes and falling back to
+/// the copy queue (which stalls graphics submissions behind copy waits).
+const SPAN: usize = 4 << 10;
 
 /// `LARP_HEAP_DIRECT` (default on; set `0`/`off`/`false` to disable): whether
 /// the fed heap is requested in CPU-mapped card memory (`D3D12_HEAP_TYPE_GPU_UPLOAD`).
