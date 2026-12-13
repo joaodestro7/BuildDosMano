@@ -220,7 +220,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'asyncCompute',
     label: 'Async Compute Queue',
-    description: 'Runs compute work on a dedicated GPU queue (requires Rendering threads = 5). Turn off if your graphics driver crashes.',
+    description: 'Uses a dedicated compute queue when Rendering threads = 5. Often slower at high resolutions due to extra cross-queue waits; leave Rendering threads at 8 for best FPS.',
     control: 'toggle',
   },
   {
@@ -245,7 +245,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'subrenderWorkers',
     label: 'Rendering threads',
-    description: 'CPU threads used for rendering (5 to 8). Keep at 5 for hardware Async Compute; 6–8 disables Async Compute.',
+    description: 'CPU threads used for rendering (5 to 8). Recommended: 8 (fastest, avoids Async Compute cross-queue stalls). Set to 5 only to test Async Compute.',
     control: 'select',
     choices: pairChoices('5', '6', '7', '8'),
   },
