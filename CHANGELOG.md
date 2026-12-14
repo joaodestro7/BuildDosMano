@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0 - Build dos Mano 1.0
+
+### Highlights
+- Rebranded to **Build dos Mano** (`launcherdosmano.exe`, `mano-launcher.exe`, `BuildDosMano-Setup.exe`, and `mano` install/data paths).
+- Lossless GPU, ray tracing, and Global Illumination optimizations for 1440p Native Ultra across 52+ RT/GI shaders, Wave32 HLSL screen-probe compute shaders, DXIL passes (FMF/FMad/wide-load), inline graphics copies, and D3D12/BVH hotpaths.
+- Ported upstream GPU and ray tracing performance improvements (`#1688`, `#1465`, `#1692`, `#1693`, `#1330`, `#1210`, `#678`, `#1321`).
+
+### Fixes and stability
+- Fixed water reflections at Ultra Global Illumination.
+- Eliminated handle PHIs, fast-math night exposure overflow, and NaN disocclusion bypass in ScreenProbes HLSL.
+- Reverted experimental shader waterfall/DOM_LOADS passes that caused foliage color strobing.
+- Kept `subrender_workers` default at 8 to avoid Async Compute idle stalls, and kept alias pool sharing restricted to `<10 GiB` GPUs by default.
+
 ## 0.7.0 - Camera controls, background saves and experimental Radeon support
 
 ### Camera and launcher
