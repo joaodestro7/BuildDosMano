@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 - Reflex 2 Frame Warp & 1-click runtime installer
+
+### Reflex 2 Frame Warp (Experimental, off by default)
+- Upgraded **Reflex 2 Frame Warp** predictor with adaptive `cam_rate` controller velocity tracking, smooth slow-pan mouse velocity blending, `even`/`span` timing normalization, `slow_fade` deadband, and hardened reset/reversal suppression.
+- Enabled DLSS Frame Generation pairing (`WITH_FG`, analytic `RotationField` distortion field via Streamline `BUFFER_DISTORTION`, 96 px mirrored `EDGE_PAD`, pure-rotation defaults) while keeping FSR/XeSS Frame Generation safely blocked with localized hints.
+- Exposed **Reflex 2 Frame Warp** (`frame_warp`) and **Frame Warp reach** (`frame_warp_reach`, `1.0°–4.0°`, default `1.9°`, `LARP_FRAME_WARP_MAX_DEG`) live in F10 and the launcher, with `WarpState` telemetry in the F9/F10 overlay.
+- Added **NVIDIA Reflex 2 Frame Warp 310.7** (`dlss-latewarp`, SHA-256 verified `nvngx_latewarp.dll`) to **Get Runtimes** in the launcher and `scripts/get-runtimes.ps1` (`-Components DLSSLATEWARP`), automatically recommended on RTX GPUs when Frame Warp is enabled.
+- Supports 1-click in-app updates from `v1.0.0` via the launcher's built-in GitHub updater (**Update & Restart**).
+
 ## 1.0.0 - Build dos Mano 1.0
 
 ### Highlights
