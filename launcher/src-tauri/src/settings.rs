@@ -284,13 +284,17 @@ mod tests {
     }
 
     #[test]
-    fn ini_only_warp_is_preserved_but_unavailable_to_the_launcher() {
-        let text = "[picture]\nframe_warp = on ; local experiment\n";
-        assert!(definitions().iter().all(|d| d.key != "frame_warp"));
-        assert!(!parse(text).contains_key("frame_warp"));
-        let changes = Values::from([("reflex".into(), "on".into())]);
-        assert!(rewrite(text, &changes).unwrap().contains("frame_warp = on ; local experiment"));
-        assert!(rewrite(text, &Values::from([("frame_warp".into(), "on".into())])).is_err());
+    fn frame_warp_and_reach_are_available_to_the_launcher() {
+        let text = "[picture]\nframe_warp = on ; local experiment\nframe_warp_reach = 2.5\n";
+        assert!(definitions().iter().any(|d| d.key == "frame_warp"));
+        assert!(definitions().iter().any(|d| d.key == "frame_warp_reach"));
+        let parsed = parse(text);
+        assert_eq!(parsed.get("frame_warp").map(String::as_str), Some("on"));
+        assert_eq!(parsed.get("frame_warp_reach").map(String::as_str), Some("2.5"));
+        let changes = Values::from([("frame_warp".into(), "on".into()), ("frame_warp_reach".into(), "3.0".into())]);
+        let updated = rewrite(text, &changes).unwrap();
+        assert!(updated.contains("frame_warp = on"));
+        assert!(updated.contains("frame_warp_reach = 3.0"));
     }
 
     #[test]

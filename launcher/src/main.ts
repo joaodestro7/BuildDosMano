@@ -269,6 +269,7 @@ function selectedRuntimes() {
     upscaler: settingValue('upscaler'), generator: settingValue('frame_generator'),
     generation: settingValue('frame_generation'), rr: settingValue('ray_reconstruction'),
     int8: config.launch.dlssInt8 !== 'off', unlocker: config.launch.useMfgUnlocker,
+    frameWarp: settingValue('frame_warp'),
   })
 }
 
@@ -414,6 +415,18 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   const fg = settingValue('frame_generation')
   const fgOff = fg === 'default' || fg === 'off'
   const gen = settingValue('frame_generator')
+
+  if (key === 'frame_warp' || key === 'frame_warp_reach') {
+    const enabled = settingValue('frame_warp') === 'on'
+    if (key === 'frame_warp' && enabled) return { disabled: false }
+    if (!isNvidiaGpu()) return { disabled: true, offHint: t(friendlyDescriptions.frame_warp) }
+    if (up === 'off') return { disabled: true, offHint: t('Choose DLSS, FSR or XeSS to adjust this.') }
+    const dlssGen = gen === 'dlss' || gen === 'default'
+    if (!fgOff && !dlssGen) {
+      return { disabled: true, offHint: t('Frame Warp with Frame Generation requires DLSS Frame Generation.') }
+    }
+    if (key === 'frame_warp_reach' && !enabled) return { disabled: true }
+  }
 
   if (!isNvidiaGpu() && ['dlssPreset', 'dlssInt8', 'ray_reconstruction', 'reflex', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
     return { disabled: true, offHint: t('DLSS needs an RTX card. FSR works on most GPUs.') }

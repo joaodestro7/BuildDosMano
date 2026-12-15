@@ -125,6 +125,20 @@ const PACKAGES: &[Package] = &[
         )],
     },
     Package {
+        id: "dlss-latewarp",
+        title: "NVIDIA Reflex 2 Frame Warp 310.7",
+        detail: "Reduces camera input latency on RTX cards (optional).",
+        folder: "dlss",
+        source: Source::Files {
+            base: "https://github.com/skuza-oss/vodka-runtimes/releases/download/latewarp-310.7",
+        },
+        members: &[Member::new(
+            "nvngx_latewarp.dll",
+            "",
+            "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",
+        )],
+    },
+    Package {
         id: "dlss-int8",
         title: "DLSS INT8 Accelerator 0.4.3-bugfix2",
         detail: "Speeds up DLSS on RTX 20 and 30 series cards.",

@@ -1050,5 +1050,12 @@ export default {
   "{0}/{1} Verified": "{0}/{1} verificados",
   "{0}/{1} runtimes verified": "{0}/{1} componentes verificados",
   "−1 Level": "−1 nivel",
-  "−2 Levels": "−2 niveles"
+  "−2 Levels": "−2 niveles",
+  "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+  "Frame Warp reach": "Alcance de Frame Warp",
+  "Frame Warp with Frame Generation requires DLSS Frame Generation.": "Para usar Frame Warp con la generación de fotogramas, selecciona la de DLSS.",
+  "Limits how far Frame Warp can rotate each frame. The default of 1.9° matches the NGX single-pass gather kernel. Higher values may cause artifacts at the edges of the screen.": "Limita el ángulo de giro de cada fotograma. El valor predeterminado de 1,9° corresponde al núcleo de muestreo de una sola pasada de NGX. Los valores superiores pueden causar artefactos en los bordes de la pantalla.",
+  "RTX Reflex 2 Frame Warp": "RTX Reflex 2 Frame Warp",
+  "Reduces camera input latency on RTX cards (optional).": "Reduce la latencia de entrada de la cámara en tarjetas RTX (opcional).",
+  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "Experimental. Ajusta la cámara justo antes de mostrar la imagen sin mover el HUD. Requiere una GPU NVIDIA RTX, nvngx_latewarp.dll (instálalo en Sistema → Runtimes) y un reescalador activo. Funciona sin generación de fotogramas o con la de DLSS. No admite la generación de fotogramas de FSR ni de XeSS. Desactivado por defecto."
 } satisfies Record<string, string>

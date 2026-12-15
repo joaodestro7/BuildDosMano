@@ -1050,5 +1050,12 @@ export default {
   "{0}/{1} Verified": "تم التحقق من {0}/{1}",
   "{0}/{1} runtimes verified": "مكونات التشغيل التي تم التحقق منها: {0}/{1}",
   "−1 Level": "خفض مستوى واحد",
-  "−2 Levels": "خفض مستويين"
+  "−2 Levels": "خفض مستويين",
+  "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+  "Frame Warp reach": "نطاق دوران Frame Warp",
+  "Frame Warp with Frame Generation requires DLSS Frame Generation.": "لاستخدام Frame Warp مع توليد الإطارات، اختر توليد الإطارات بتقنية DLSS.",
+  "Limits how far Frame Warp can rotate each frame. The default of 1.9° matches the NGX single-pass gather kernel. Higher values may cause artifacts at the edges of the screen.": "يحدّد أقصى زاوية يمكن أن يدير بها Frame Warp كل إطار. تتوافق القيمة الافتراضية 1.9° مع نواة التجميع أحادية التمريرة في NGX. قد تظهر عيوب بصرية عند حواف الشاشة مع القيم الأعلى.",
+  "RTX Reflex 2 Frame Warp": "تقنية RTX Reflex 2 Frame Warp",
+  "Reduces camera input latency on RTX cards (optional).": "يقلّل تأخر استجابة الكاميرا على بطاقات RTX (اختياري).",
+  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "ميزة تجريبية تضبط زاوية الكاميرا قبل العرض مباشرةً من دون تحريك واجهة اللعب. تتطلب بطاقة NVIDIA RTX وملف nvngx_latewarp.dll (ثبّته من النظام ← مكونات التشغيل) وتفعيل رفع الدقة. تعمل من دون توليد الإطارات أو مع توليد الإطارات بتقنية DLSS. لا تدعم توليد الإطارات بتقنيتَي FSR وXeSS. معطّلة افتراضيًا."
 } satisfies Record<string, string>

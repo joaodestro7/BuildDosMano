@@ -1050,5 +1050,12 @@ export default {
   "{0}/{1} Verified": "Zweryfikowano {0}/{1}",
   "{0}/{1} runtimes verified": "Zweryfikowane komponenty: {0}/{1}",
   "−1 Level": "−1 poziom",
-  "−2 Levels": "−2 poziomy"
+  "−2 Levels": "−2 poziomy",
+  "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+  "Frame Warp reach": "Zakres obrotu Frame Warp",
+  "Frame Warp with Frame Generation requires DLSS Frame Generation.": "Aby korzystać z funkcji Frame Warp z generowaniem klatek, wybierz generowanie klatek DLSS.",
+  "Limits how far Frame Warp can rotate each frame. The default of 1.9° matches the NGX single-pass gather kernel. Higher values may cause artifacts at the edges of the screen.": "Ogranicza kąt obrotu każdej klatki. Domyślna wartość 1,9° odpowiada jednoprzebiegowemu jądru próbkowania NGX. Wyższe wartości mogą powodować artefakty przy krawędziach ekranu.",
+  "RTX Reflex 2 Frame Warp": "RTX Reflex 2 Frame Warp",
+  "Reduces camera input latency on RTX cards (optional).": "Zmniejsza opóźnienie reakcji kamery na kartach RTX (opcjonalnie).",
+  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "Funkcja eksperymentalna. Koryguje widok kamery tuż przed wyświetleniem obrazu, nie przesuwając interfejsu HUD. Wymaga karty NVIDIA RTX, pliku nvngx_latewarp.dll (zainstaluj w System → Biblioteki) i aktywnego skalowania obrazu. Działa bez generowania klatek lub z generowaniem klatek DLSS. Nie obsługuje generowania klatek FSR ani XeSS. Domyślnie wyłączona."
 } satisfies Record<string, string>

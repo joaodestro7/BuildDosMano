@@ -1050,5 +1050,12 @@ export default {
   "{0}/{1} Verified": "{0}/{1} verificados",
   "{0}/{1} runtimes verified": "{0}/{1} runtimes verificados",
   "−1 Level": "−1 nível",
-  "−2 Levels": "−2 níveis"
+  "−2 Levels": "−2 níveis",
+  "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+  "Frame Warp reach": "Alcance do Frame Warp",
+  "Frame Warp with Frame Generation requires DLSS Frame Generation.": "Para usar o Frame Warp com a geração de quadros, selecione a geração de quadros do DLSS.",
+  "Limits how far Frame Warp can rotate each frame. The default of 1.9° matches the NGX single-pass gather kernel. Higher values may cause artifacts at the edges of the screen.": "Limita o ângulo de rotação de cada quadro. O valor padrão de 1,9° corresponde ao kernel de amostragem em uma única passagem do NGX. Valores mais altos podem causar artefatos nas bordas da tela.",
+  "RTX Reflex 2 Frame Warp": "RTX Reflex 2 Frame Warp",
+  "Reduces camera input latency on RTX cards (optional).": "Reduz a latência de entrada da câmera em placas RTX (opcional).",
+  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "Recurso experimental. Ajusta a câmera logo antes de exibir a imagem, sem mover o HUD. Requer uma GPU NVIDIA RTX, nvngx_latewarp.dll (instale em Sistema → Runtimes) e um recurso de upscaling ativo. Funciona sem geração de quadros ou com a geração de quadros do DLSS. Não oferece suporte à geração de quadros do FSR ou do XeSS. Desativado por padrão."
 } satisfies Record<string, string>
