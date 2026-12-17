@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 - In-app GPU Profiling toggle & RAM/commit telemetry
+
+### Profiling & telemetry
+- Added an in-app **GPU Profiling (`LARP_GPU_TIMING`)** toggle in both the **Console** toolbar and **Settings → Advanced** (off by default) so you can capture per-pass GPU timings in `launcher.log` without launching from PowerShell.
+- Added process & host RAM/commit telemetry (`ram_mb`, `committed_mb`, `pc_ram_free_mb`, `pc_commit_free_mb`) to the 30-second `cardmem` summary with zero gameplay overhead.
+- Added localized **GPU Profiling** labels across all 12 launcher languages.
+
 ## 1.1.1 - Console logging toggle
 
 ### Launcher

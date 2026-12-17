@@ -452,6 +452,7 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64) {
         .collect::<Vec<_>>()
         .join(", ");
     let free = mb(a.free[crate::hostmem::Place::Card as usize]);
+    let (ram_mb, committed_mb, pc_ram_free_mb, pc_commit_free_mb) = host_memory_mb();
     tracing::info!(
         pools = %pools,
         free_in_layer_heaps_mb = free,
@@ -469,11 +470,47 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64) {
         pool_budget_mb = mb(pool_budget),
         refused,
         level,
+        ram_mb,
+        committed_mb,
+        pc_ram_free_mb,
+        pc_commit_free_mb,
         // (Each host pipeline's code lies in the card's memory in no pool:
         // what the driver holds grows with them.)
         pipelines = { let [made, loaded, ..] = crate::pipeline::host_counts(); made + loaded },
         "card memory summary"
     );
+}
+
+/// Process working set / private commit and host free physical / commit RAM, in MiB.
+fn host_memory_mb() -> (u64, u64, u64, u64) {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    let mut proc_mem = PROCESS_MEMORY_COUNTERS_EX::default();
+    proc_mem.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+    let (ram, committed) = unsafe {
+        if K32GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            (&mut proc_mem as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+            proc_mem.cb,
+        ) != 0
+        {
+            (proc_mem.WorkingSetSize as u64, proc_mem.PrivateUsage as u64)
+        } else {
+            (0, 0)
+        }
+    };
+    let mut sys_mem = MEMORYSTATUSEX::default();
+    sys_mem.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+    let (pc_ram_free, pc_commit_free) = unsafe {
+        if GlobalMemoryStatusEx(&mut sys_mem) != 0 {
+            (sys_mem.ullAvailPhys, sys_mem.ullAvailPageFile)
+        } else {
+            (0, 0)
+        }
+    };
+    (ram >> 20, committed >> 20, pc_ram_free >> 20, pc_commit_free >> 20)
 }
 
 /// The streaming pressure's level now, for the menu and the panel.

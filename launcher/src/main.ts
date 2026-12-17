@@ -2783,6 +2783,10 @@ function renderConsole(): string {
           { value: 'shaders', label: 'Shaders', count: counts.shaders },
         ])}
         <div class="console-actions">
+          <label class="console-autoscroll" title="${tx('Measure per-pass GPU timings in launcher.log for optimization. Reduces FPS while enabled; turn off for normal play.')}">
+            ${tx('GPU Profiling')}
+            ${renderSwitch('option', 'gpuProfiling', 'GPU Profiling', config.launch.gpuProfiling)}
+          </label>
           <label class="console-autoscroll">
             ${tx('Logging')}
             ${renderSwitch('logging', 'console', 'Logging', loggingEnabled)}
@@ -4813,7 +4817,7 @@ function mountShell(): void {
           </nav>
           <div class="rail-footer">
             <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="${tx('Check for updates (GitHub)')}">
-              <span class="rail-update-ver">v1.1.1</span>
+              <span class="rail-update-ver">v1.1.2</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>

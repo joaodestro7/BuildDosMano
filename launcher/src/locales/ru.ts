@@ -1318,5 +1318,8 @@ export default {
   "RTX Reflex 2 Frame Warp": "RTX Reflex 2 Frame Warp",
   "Reduces camera input latency on RTX cards (optional).": "Снижает задержку ввода камеры на видеокартах RTX (необязательно).",
   "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "Экспериментальная функция. Корректирует ракурс камеры перед выводом кадра на экран, не смещая интерфейс. Требуются видеокарта NVIDIA RTX, файл nvngx_latewarp.dll (устанавливается в разделе Система → Компоненты) и включённое масштабирование. Работает без генерации кадров или с генерацией кадров DLSS. Генерация кадров FSR и XeSS не поддерживается. По умолчанию выключена.",
-  "Logging": "Логирование"
+  "Logging": "Логирование",
+  "GPU Profiling": "Профилирование GPU",
+  "GPU Profiling (LARP_GPU_TIMING)": "Профилирование GPU (LARP_GPU_TIMING)",
+  "Measure per-pass GPU timings in launcher.log for optimization. Reduces FPS while enabled; turn off for normal play.": "Измеряет время GPU по проходам в launcher.log для оптимизации. Снижает FPS при включении; отключите для обычной игры."
 } satisfies Record<string, string>

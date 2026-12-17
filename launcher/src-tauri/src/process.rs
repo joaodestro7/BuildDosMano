@@ -346,6 +346,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_VSYNC",
     "LARP_ASYNC_COMPUTE",
     "LARP_WEATHER_FIX",
+    "LARP_GPU_TIMING",
     "LARP_DS_TRIGGERS",
     "LARP_DS_HAPTICS",
     "LARP_DS_TRIGGER_STRENGTH",
@@ -598,6 +599,9 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     // is a diagnostic override and still reaches the game with this off.
     if launch.gpu_crash_diagnostics {
         child.env("LARP_D3D12_DRED", "1");
+    }
+    if launch.gpu_profiling {
+        child.env("LARP_GPU_TIMING", "1");
     }
     // Auto inherits both overrides, including a disabled HID reader. Native
     // wins over SDL in the runtime, so reset that preference when requesting

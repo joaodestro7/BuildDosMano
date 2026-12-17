@@ -61,6 +61,7 @@ export interface LaunchOptions {
   asyncCompute: boolean
   weatherFix: boolean
   gpuCrashDiagnostics: boolean
+  gpuProfiling: boolean
   dsInput: 'auto' | 'native' | 'sdl'
   dsTriggers: boolean
   dsTriggerStrength: string

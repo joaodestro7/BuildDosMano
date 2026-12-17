@@ -104,6 +104,7 @@ pub struct LaunchOptions {
     pub async_compute: bool,
     pub weather_fix: bool,
     pub gpu_crash_diagnostics: bool,
+    pub gpu_profiling: bool,
     #[serde(flatten, with = "ds_input")]
     pub ds_input: PlayStationInput,
     pub ds_triggers: bool,
@@ -144,6 +145,7 @@ impl Default for LaunchOptions {
             async_compute: true,
             weather_fix: false,
             gpu_crash_diagnostics: false,
+            gpu_profiling: false,
             ds_input: PlayStationInput::Auto,
             ds_triggers: true,
             ds_trigger_strength: "strong".into(),

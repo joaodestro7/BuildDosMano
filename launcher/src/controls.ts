@@ -237,6 +237,12 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'gpuProfiling',
+    label: 'GPU Profiling (LARP_GPU_TIMING)',
+    description: 'Measure per-pass GPU timings in launcher.log for optimization. Reduces FPS while enabled; turn off for normal play.',
+    control: 'toggle',
+  },
+  {
     key: 'lazyPipelines',
     label: 'Lazy Pipeline Compilation',
     description: 'Loads faster but new areas may stutter the first time.',
@@ -510,6 +516,7 @@ export const advancedEngineFields: string[] = [
   'prepareMode',
   'lazyPipelines',
   'gpuCrashDiagnostics',
+  'gpuProfiling',
   'subrenderWorkers',
   'mipBias',
   'streamBudget',
