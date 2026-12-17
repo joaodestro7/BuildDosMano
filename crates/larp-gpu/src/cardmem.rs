@@ -126,6 +126,10 @@ impl Figures {
         self.budget.saturating_sub((self.budget / 32).max(MARGIN_LEAST))
     }
 
+    pub(crate) fn over_budget(&self) -> bool {
+        self.budget > 0 && self.used >= self.budget
+    }
+
     /// The free space the streamed textures' heaps are held at while the
     /// use is near the target (`crate::mips` `Store::trim`): what the
     /// textures of the next frames take with no heap made. A sixteenth of
@@ -517,6 +521,15 @@ fn host_memory_mb() -> (u64, u64, u64, u64) {
         }
     };
     (ram >> 20, committed >> 20, pc_ram_free >> 20, pc_commit_free >> 20)
+}
+
+pub(crate) fn compaction_threshold(f: Figures) -> u64 {
+    f.target()
+}
+
+#[cfg(test)]
+pub(crate) fn compaction_threshold_for(f: Figures, tight: bool) -> u64 {
+    if tight { f.target().saturating_sub(256 << 20) } else { f.target() }
 }
 
 /// The streaming pressure's level now, for the menu and the panel.

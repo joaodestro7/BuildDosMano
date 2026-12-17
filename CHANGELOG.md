@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 - Zero-rebuild CPU, streaming, GPU submission & audio overhaul (from VODKA v0.7.6 & v0.7.7)
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### Expected real-world gains
+- **Non-blocking async logger (`logging.rs`, `main.rs`, `kernel.rs`, `lifecycle.rs`, `threads.rs`):** Moves all log formatting and file/stderr writes off the game's frame-submission thread onto a bounded background thread (`LARP_SYNC_LOG=1` to revert) → **eliminates log-induced frame-time spikes and hitching during heavy gameplay**.
+- **Zero-`vzeroupper` SSE2/AVX2 `safecopy` (`safecopy.rs`):** Removes AVX→SSE transition penalties during hot CPU memory reads → **lower CPU prep time every frame**.
+- **Hashed 4,096-stripe `renderopt` & batched descriptor reads (`renderopt.rs`, `descriptor.rs`):** Faster render-optimization lookups and batched descriptor table reads → **less CPU overhead on 10k+ draw-call frames**.
+- **Pooled D3D12 query chunks (`query.rs`):** Reuses query heaps/buffers across frames instead of recreating D3D12 resources mid-frame → **fewer mid-frame stutters and less allocator churn**.
+- **Lock-free paged `RangeSet` (`regions.rs`):** Faster, lock-free tracking for write-combined and coherent GPU memory regions → **smoother streaming and less thread contention**.
+- **Uninitialized `libdeflate` decompression buffers (`larp-deflate`):** Skips redundant zero-filling of multi-megabyte decompression buffers on every streaming read → **faster asset streaming while driving fast**.
+- **Audio SIMD & AVX2+FMA overhaul (`xma.rs`, `dsp.rs`, `larp-opus`):** 64-bit XMA bit reservoir + SIMD `to_i16` + quantization fix (`#1020`), AVX2+FMA DSP convolver/FFT, and Opus release RTCD/AVX2 build → **noticeably lower background CPU usage for audio, freeing cores for rendering and streaming**.
+- **Upgraded GPU detiler (`detile_gpu.rs`):** Tighter VRAM-aware scratch sizing and batching infrastructure.
+
 ## 1.1.10 - Per-shader & per-pass GPU profiling breakdown
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
