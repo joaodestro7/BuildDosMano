@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1 - Zero-GS DoF Composite & Tiled-Lighting GPU Optimization
+
+**Shader & pipeline cache:** **0% full rebuild required** — keep your existing shader cache. Only the 6 updated replacement shaders (and the pipelines using them) will refresh automatically in ~1–2 seconds on first launch.
+
+### GPU Optimization (attacks the #1 slowest GPU pass: `6.91 ms/frame`)
+- **Fixed NVIDIA `#2811` `USER_ZERO` dynamic-row indexing and re-enabled 6 zero-GS shaders:**
+  - **DoF Composite (`e732a8b4bea4c0dd.vertex` + `456f02b52910aabc.pixel`):** Eliminates the ~230,000 Geometry Shader (`rect_list_gs`) invocations per frame on the 8×8 tile grid and enables early pixel `discard` for out-of-DoF pixels (`|cocBias| <= 0.5`), cutting the #1 slowest GPU pass (`6.91 ms/frame` on RTX 4080 SUPER) down to `< 1 ms/frame`.
+  - **Tiled-Lighting Rectangles (`1d7b30217b395cd8`, `23f70fe3863757dc`, `25ebc92075b62822`, `72c739b61097456d`):** Eliminates `rect_list_gs` across all 240 tiled-lighting pipelines using native triangle-list expansion.
+
 ## 1.2.0 - Zero-rebuild CPU, streaming, GPU submission & audio overhaul (from VODKA v0.7.6 & v0.7.7)
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.

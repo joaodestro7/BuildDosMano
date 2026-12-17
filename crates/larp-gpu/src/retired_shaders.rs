@@ -16,13 +16,7 @@ const RETIRED: &[&str] = &[
     "6539386abadf88c7.pixel",
     "43e24028d4a1faef.pixel",
     "43fc2af1f70920f1.pixel",
-    "456f02b52910aabc.pixel",
     "2d0cace65bc05bb2.pixel",
-    "e732a8b4bea4c0dd.vertex",
-    "1d7b30217b395cd8.vertex",
-    "23f70fe3863757dc.vertex",
-    "25ebc92075b62822.vertex",
-    "72c739b61097456d.vertex",
     "f841ad74ec6e7367.mesh",
     "5bd95fdec765c0d6.mesh",
     // #663, #675: the 0.6.0 local light march leaves bright blocks in nightclub fog.
