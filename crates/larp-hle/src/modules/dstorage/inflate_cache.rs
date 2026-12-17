@@ -71,9 +71,9 @@ impl Shard {
 
 fn budget_mb(ram: Option<u64>) -> usize {
     match ram {
-        Some(48..) => 768,
-        Some(24..) => 512,
-        Some(15..) => 192,
+        Some(48..) => 256,
+        Some(24..) => 128,
+        Some(15..) => 96,
         _ => 0,
     }
 }

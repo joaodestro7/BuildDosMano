@@ -114,6 +114,39 @@ fn run(every: u64, trim: bool) {
             t0.elapsed().as_millis(),
         );
     }
+    if !trim {
+        return;
+    }
+    // Keep trimming newly mapped NVIDIA DXCache views during longer sessions
+    // at a low cadence (5x interval, IDLE priority, no working-set queries).
+    let steady = Duration::from_secs(every.saturating_mul(5).max(300));
+    loop {
+        std::thread::sleep(steady);
+        let t0 = Instant::now();
+        let views = find();
+        done.retain(|view| views.contains(view));
+        let fresh: Vec<_> = views.iter().filter(|v| !done.contains(v)).collect();
+        if fresh.is_empty() {
+            continue;
+        }
+        let mut skipped = 0;
+        for &view in &fresh {
+            let missed = take_out(view);
+            skipped += missed;
+            if missed == 0 {
+                done.push(view.clone());
+            }
+        }
+        let mapped: u64 = views.iter().map(|v| v.len as u64).sum();
+        tracing::info!(
+            "driver shader cache (LARP_DRIVER_CACHE_TRIM), steady trim: {} views of {} MB mapped; {} new views trimmed; skipped {}; {} ms",
+            views.len(),
+            mapped >> 20,
+            fresh.len(),
+            skipped,
+            t0.elapsed().as_millis(),
+        );
+    }
 }
 
 fn query(at: usize) -> Option<windows_sys::Win32::System::Memory::MEMORY_BASIC_INFORMATION> {

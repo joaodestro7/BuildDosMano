@@ -452,6 +452,9 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64) {
         .collect::<Vec<_>>()
         .join(", ");
     let free = mb(a.free[crate::hostmem::Place::Card as usize]);
+    let pc_mb = mb(a.total(crate::hostmem::Place::Pc));
+    let pc_free_mb = mb(a.free[crate::hostmem::Place::Pc as usize]);
+    let wc_committed_mb = crate::wcdemand::figures().map_or(0, |([now, ..], _)| mb(now));
     let (ram_mb, committed_mb, pc_ram_free_mb, pc_commit_free_mb) = host_memory_mb();
     tracing::info!(
         pools = %pools,
@@ -470,6 +473,9 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64) {
         pool_budget_mb = mb(pool_budget),
         refused,
         level,
+        pc_mb,
+        pc_free_mb,
+        wc_committed_mb,
         ram_mb,
         committed_mb,
         pc_ram_free_mb,

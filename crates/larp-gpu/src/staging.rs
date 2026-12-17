@@ -33,8 +33,8 @@ const ARENA: u64 = 16 << 20;
 /// An upload of more than this gets a buffer of its own.
 const ARENA_PIECE_MOST: u64 = 4 << 20;
 /// Maximum number of idle spare arenas retained per [`Staging`] after each sweep (#1403).
-const MAX_IDLE_ARENAS: usize = 4;
-const IDLE_MS: u64 = 5_000;
+const MAX_IDLE_ARENAS: usize = 2;
+const IDLE_MS: u64 = 2_500;
 
 /// Upload memory cut for one upload: the CPU writes the piece, and the
 /// copy of the submission that takes it reads it.
@@ -312,8 +312,8 @@ mod tests {
             made: |_, _| {},
         };
         let released = staging.trim(10, IDLE_MS + 1);
-        assert_eq!(released, vec![4, 9, 10]);
-        assert_eq!(staging.arenas.len(), 9);
+        assert_eq!(released, vec![4, 7, 8, 9, 10]);
+        assert_eq!(staging.arenas.len(), 7);
         assert!(staging.arenas[0].is_none());
         assert!(staging.arenas[4].is_none());
     }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.7 - RAM & Windows Commit optimizations
+
+### Memory & commit reductions (zero visual/FPS drawbacks)
+- Lowered the default `dstorage` RAM inflate cache (`512 MB` → `128 MB` on 24–47 GB PCs; `768 MB` → `256 MB` on 48+ GB; `192 MB` → `96 MB` on 16 GB; overridable via `LARP_INFLATE_CACHE_MB`), saving ~384 MB on 32 GB systems since decoded data is already cached on SSD.
+- Lowered the default streaming arena kept-pages pool (`LARP_ARENA_KEEP`: `256 MB` → `64 MB`), saving ~192 MB of committed RAM.
+- Tightened idle upload staging arena retention (`MAX_IDLE_ARENAS`: `4` → `2`, idle sweep `5.0 s` → `2.5 s`) to release spare 16 MB upload arenas sooner.
+- Extended NVIDIA DXCache working-set trimming (`drivercache.rs`) beyond the first 5 minutes with a low-cadence background trim (every 5 min at `THREAD_PRIORITY_IDLE`) so newly mapped shader cache views stay trimmed during long sessions.
+- Added `pc_mb`, `pc_free_mb` (host D3D12 upload/readback heaps), and `wc_committed_mb` (title write-combined heap) to the 30-second `cardmem` summary for full RAM/commit visibility.
+
 ## 1.1.2 - In-app GPU Profiling toggle & RAM/commit telemetry
 
 ### Profiling & telemetry
