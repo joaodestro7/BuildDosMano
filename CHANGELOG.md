@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 - Console logging toggle
+
+### Launcher
+- Added a live **Logging** toggle switch on the **Console** tab next to **Auto-scroll** so you can pause or resume console output and session log writes at any time (including mid-game) without affecting crash detection or shader preparation progress.
+- Added localized **Logging** labels across all 12 launcher languages.
+
 ## 1.1.0 - Reflex 2 Frame Warp & 1-click runtime installer
 
 ### Reflex 2 Frame Warp (Experimental, off by default)

@@ -4813,7 +4813,7 @@ function mountShell(): void {
           </nav>
           <div class="rail-footer">
             <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="${tx('Check for updates (GitHub)')}">
-              <span class="rail-update-ver">v1.1.0</span>
+              <span class="rail-update-ver">v1.1.1</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>
