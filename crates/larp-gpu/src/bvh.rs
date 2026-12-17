@@ -298,7 +298,6 @@ pub(crate) fn report(frames: f64) {
 
 /// The title's programs that walk structures (`image_bvh*`): larp hash,
 /// name.
-#[cfg(feature = "diagnostics")]
 const WALKERS: [(&str, &str); 13] = [
     ("0873f80dd84a3c5c", "RaytraceShadows_Mixed"),
     ("17829ac71aab4e8d", "RTDistantShadowTraceTemporalUpsample4X32_Tiled"),
@@ -316,9 +315,8 @@ const WALKERS: [(&str, &str); 13] = [
 ];
 
 /// In the timing run (`LARP_GPU_TIMING`): the card's time of each program that walks
-/// structures (diagnostics). `by`: the commands' time by what they ran (`copystat.rs`): count,
+/// structures. `by`: the commands' time by what they ran (`copystat.rs`): count,
 /// microseconds, the longest.
-#[cfg(feature = "diagnostics")]
 pub(crate) fn timing_line(by: &[(String, (u64, u64, u64))], frames: f64) {
     let hash_of = |what: &str| -> Option<String> {
         let at = what.find("[compute ")? + "[compute ".len();
@@ -342,8 +340,8 @@ pub(crate) fn timing_line(by: &[(String, (u64, u64, u64))], frames: f64) {
             format!("{name} {:.2} ms in {:.1} (longest {:.2} ms)", ms(*us), *n as f64 / frames, *longest as f64 / 1e3)
         })
         .collect();
-    tracing::debug!(
-        "  the card's time (timing run), ray tracing: the programs that walk structures {:.1} ms a frame: {}",
+    tracing::info!(
+        "  the card's time (timing run), ray tracing: the programs that walk structures {:.2} ms a frame: {}",
         ms(walks.iter().map(|w| w.2).sum()),
         if walk_text.is_empty() { "none".to_owned() } else { walk_text.join(", ") },
     );

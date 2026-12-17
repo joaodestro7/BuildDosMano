@@ -2505,7 +2505,6 @@ pub(crate) struct HostList {
     notes: Mutex<Vec<Note>>,
     /// With `LARP_GPU_TIMING`: a GPU timestamp before each noted command
     /// and at the end, and where they are read back.
-    #[cfg(feature = "diagnostics")]
     stamps: OnceLock<Option<(ID3D12QueryHeap, ID3D12Resource)>>,
     /// What `crate::barriers` keeps of the list's draws and barrier calls
     /// (`crate::barriers::Marks`).
@@ -2580,8 +2579,7 @@ const GPU_TWIN_SYNCED: u8 = 3;
 const MOST_PENDING_CLOSES: usize = 64;
 static PENDING_CLOSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Timestamps per list (diagnostics); commands past them are not timed.
-#[cfg(feature = "diagnostics")]
+/// Timestamps per list; commands past them are not timed.
 pub(crate) const STAMPS: u32 = 4096;
 
 /// A marker's text and the host range its command reads.
@@ -3132,19 +3130,74 @@ static GATHER_ASKED: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::ato
 /// all.
 static CLAMP_NOTES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
-/// Whether each list of a submission runs and is timed on its own, slow
-/// ones logged with their commands (`LARP_GPU_TIMING`, diagnostics
-/// builds; the commands are noted with `LARP_D3D12_DRED` on).
-#[cfg(feature = "diagnostics")]
+/// Whether each list of a submission runs and is timed on its own, with
+/// per-shader / per-pass GPU timings logged (`LARP_GPU_TIMING`).
 fn timing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("LARP_GPU_TIMING").is_some())
 }
 
 /// [`timing`] for the other modules.
-#[cfg(feature = "diagnostics")]
+#[allow(dead_code)]
 pub(crate) fn timing_run() -> bool {
     timing()
+}
+
+/// Per-shader / per-pass GPU timing accumulator for release builds when
+/// `LARP_GPU_TIMING=1` is set (zero overhead when off).
+#[cfg(not(feature = "diagnostics"))]
+static GPU_TIMING_BY_WORK: Mutex<Option<std::collections::HashMap<String, (u64, u64, u64)>>> = Mutex::new(None);
+
+#[cfg(not(feature = "diagnostics"))]
+fn gpu_timing_record(op: &str, ms: f64) {
+    let us = (ms * 1e3) as u64;
+    let key = op.split(" {mem ").next().unwrap_or(op).to_owned();
+    let mut by = GPU_TIMING_BY_WORK.lock().unwrap_or_else(|e| e.into_inner());
+    let e = by.get_or_insert_with(std::collections::HashMap::new).entry(key).or_insert((0, 0, 0));
+    e.0 += 1;
+    e.1 += us;
+    e.2 = e.2.max(us);
+}
+
+#[cfg(not(feature = "diagnostics"))]
+fn gpu_timing_log(frames: f64) {
+    let frames = frames.max(1.0);
+    let by = GPU_TIMING_BY_WORK.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let mut by: Vec<_> = by.into_iter().flatten().collect();
+    if by.is_empty() {
+        return;
+    }
+    by.sort_by_key(|&(_, (_, us, _))| std::cmp::Reverse(us));
+    let mut kinds: Vec<(String, u64, u64)> = Vec::new();
+    for (what, (n, us, _)) in &by {
+        let word = what.split(' ').next().unwrap_or("").to_owned();
+        match kinds.iter_mut().find(|k| k.0 == word) {
+            Some(k) => (k.1, k.2) = (k.1 + n, k.2 + us),
+            None => kinds.push((word, *n, *us)),
+        }
+    }
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.2));
+    let all: u64 = kinds.iter().map(|k| k.2).sum();
+    let text: Vec<String> = kinds
+        .iter()
+        .map(|(word, n, us)| format!("{word} {:.2} ms in {:.0}", *us as f64 / 1e3 / frames, *n as f64 / frames))
+        .collect();
+    tracing::info!(
+        "gpu timing breakdown: {} shaders/passes, {:.2} ms/frame timed; by kind: {}",
+        by.len(),
+        all as f64 / 1e3 / frames,
+        text.join(", ")
+    );
+    crate::bvh::timing_line(&by, frames);
+    for (rank, (what, (n, us, longest))) in by.into_iter().take(15).enumerate() {
+        tracing::info!(
+            "  gpu timing #{:02}: {:.2} ms/frame in {:.1} calls (max {:.2} ms): {what}",
+            rank + 1,
+            us as f64 / 1e3 / frames,
+            n as f64 / frames,
+            longest as f64 / 1e3
+        );
+    }
 }
 
 /// The heap a host resource was made in, as the device says
@@ -7624,7 +7677,6 @@ impl Host {
                 queries: crate::query::OnList::default(),
                 zones: crate::cardzones::OnList::default(),
                 notes: Mutex::default(),
-                #[cfg(feature = "diagnostics")]
                 stamps: OnceLock::new(),
                 #[cfg(feature = "diagnostics")]
                 barrier_marks: Mutex::default(),
@@ -11081,16 +11133,15 @@ impl Host {
             lists.reserve(2 * runs.len() - lists.capacity());
         }
         // Where each run's lists start in `lists`.
-        #[cfg(feature = "diagnostics")]
         let mut firsts = (!late && timing()).then(|| Vec::with_capacity(runs.len()));
         let mut batch = Batch::default();
         let mut prelude = SUBMIT_PRELUDE.take();
         prelude.clear();
         let mut title_tail: Option<&HostList> = None;
-        let fold_barriers = !own && !dred_on();
+        let fold_barriers = !own && !dred_on() && firsts.is_none();
         #[cfg(feature = "diagnostics")]
         let fold_barriers =
-            fold_barriers && firsts.is_none() && crate::capture::folder().is_none() && !crate::passrec::on();
+            fold_barriers && crate::capture::folder().is_none() && !crate::passrec::on();
         // The time a settle of flights takes inside this preparing: the
         // wait for the card and the copy-back have their own places on the
         // frame line (one run showed them twice, "preparing" 250 ms for 135).
@@ -11234,7 +11285,6 @@ impl Host {
             list.run_deferred(&mut batch);
             sendprep::prepared();
             crate::submitzones::to(crate::submitzones::Place::Preludes);
-            #[cfg(feature = "diagnostics")]
             if let Some(firsts) = &mut firsts {
                 firsts.push(lists.len());
             }
@@ -11249,10 +11299,7 @@ impl Host {
                 queue_barriers(&mut prelude, batches);
             }
             let write_mark = late && list.ends_at_write();
-            #[cfg(feature = "diagnostics")]
             let separate = firsts.is_some();
-            #[cfg(not(feature = "diagnostics"))]
-            let separate = false;
             let standalone = if send_title_list || write_mark || separate {
                 let tail = title_tail.take();
                 let standalone = self.flush_prelude(queue, this_submission, &mut prelude, tail, &mut lists);
@@ -11599,8 +11646,7 @@ impl Host {
             working(was_working);
             return Some((submitted, sent));
         }
-        // Diagnostics: each list on its own, timed (`LARP_GPU_TIMING`).
-        #[cfg(feature = "diagnostics")]
+        // Each list on its own, timed (`LARP_GPU_TIMING`).
         let groups: Vec<&[Option<ID3D12CommandList>]> = if let Some(firsts) = &firsts {
             firsts
                 .iter()
@@ -11610,8 +11656,6 @@ impl Host {
         } else {
             vec![&lists[..]]
         };
-        #[cfg(not(feature = "diagnostics"))]
-        let groups = [&lists[..]];
         crate::submitzones::to(crate::submitzones::Place::Sync);
         submitting(2, runs.len());
         crate::vmcalls::set(crate::vmcalls::Phase::Card);
@@ -11672,22 +11716,28 @@ impl Host {
             // With timing on each group is one of `runs` (and the compare
             // of copies in the card's memory, with the last): every
             // command's time on the card goes to the sums by pipeline.
-            #[cfg(feature = "diagnostics")]
             if timing() {
                 // SAFETY: a plain query.
                 let frequency = unsafe { self.queues[crate::queues::GRAPHICS].GetTimestampFrequency() }.unwrap_or(1);
                 let mut timed = 0.0;
                 for (ms, op) in runs[i].slowest(frequency, usize::MAX) {
                     timed += ms;
+                    #[cfg(feature = "diagnostics")]
                     crate::copystat::command_took(&op, ms);
+                    #[cfg(not(feature = "diagnostics"))]
+                    gpu_timing_record(&op, ms);
                 }
-                // What the wait took past the timed commands.
-                use crate::copystat::C;
-                let outside = (started.elapsed().as_secs_f64() * 1e3 - timed).max(0.0);
-                crate::copystat::add(C::TimedGroups, 1);
-                crate::copystat::add(if i == 0 { C::TimedOutsideFirstUs } else { C::TimedOutsideUs }, (outside * 1e3) as u64);
-                let notes = runs[i].notes.lock().unwrap_or_else(|e| e.into_inner()).len();
-                crate::copystat::add(C::UntimedCommands, notes.saturating_sub(STAMPS as usize - 1) as u64);
+                #[cfg(feature = "diagnostics")]
+                {
+                    // What the wait took past the timed commands.
+                    use crate::copystat::C;
+                    let outside = (started.elapsed().as_secs_f64() * 1e3 - timed).max(0.0);
+                    crate::copystat::add(C::TimedGroups, 1);
+                    crate::copystat::add(if i == 0 { C::TimedOutsideFirstUs } else { C::TimedOutsideUs }, (outside * 1e3) as u64);
+                    let notes = runs[i].notes.lock().unwrap_or_else(|e| e.into_inner()).len();
+                    crate::copystat::add(C::UntimedCommands, notes.saturating_sub(STAMPS as usize - 1) as u64);
+                }
+                let _ = timed;
             }
             // A submission of one list was never named here (`groups.len()
             // > 1` was the test): the two 50 ms lists of the gameplay
@@ -12118,8 +12168,7 @@ impl Drop for HostList {
 }
 
 impl HostList {
-    /// The timestamp heap and its read-back buffer (diagnostics, timing on).
-    #[cfg(feature = "diagnostics")]
+    /// The timestamp heap and its read-back buffer (timing on).
     fn stamps(&self) -> Option<&(ID3D12QueryHeap, ID3D12Resource)> {
         if !timing() {
             return None;
@@ -12166,8 +12215,7 @@ impl HostList {
     }
 
     /// The noted commands that took longest on the GPU, longest first, as
-    /// (milliseconds, text) (diagnostics, timing on, after the list ran).
-    #[cfg(feature = "diagnostics")]
+    /// (milliseconds, text) (timing on, after the list ran).
     fn slowest(&self, frequency: u64, n: usize) -> Vec<(f64, String)> {
         let notes = self.notes.lock().unwrap_or_else(|e| e.into_inner());
         let (Some((_, back)), count) = (self.stamps(), notes.len().min(STAMPS as usize - 1)) else {
@@ -12258,7 +12306,6 @@ impl HostList {
         } else {
             self.zones.reset();
         }
-        #[cfg(feature = "diagnostics")]
         if self.has_gpu_work() && let Some((heap, back)) = self.stamps() {
             let count = (self.notes.lock().unwrap_or_else(|e| e.into_inner()).len() as u32).min(STAMPS - 1);
             // SAFETY: an open list, our heap and read-back buffer.
@@ -12911,7 +12958,25 @@ impl HostList {
     #[cfg(not(feature = "diagnostics"))]
     pub(crate) fn note_program(&self, what: impl FnOnce() -> String) {
         if dred_on() {
+            if let Some((heap, _)) = self.stamps() {
+                let at = self.notes.lock().unwrap_or_else(|e| e.into_inner()).len() as u32;
+                if at < STAMPS - 1 {
+                    // SAFETY: an open list and our query heap.
+                    unsafe { self.list.EndQuery(heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
+                }
+            }
             self.marker(what(), None);
+        } else if timing() {
+            let at = self.notes.lock().unwrap_or_else(|e| e.into_inner()).len() as u32;
+            if let Some((heap, _)) = self.stamps() && at < STAMPS - 1 {
+                // SAFETY: an open list and our query heap.
+                unsafe { self.list.EndQuery(heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
+            }
+            self.mark_dirty(DIRTY_NOTES);
+            self.notes
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((what(), None));
         }
     }
 
@@ -15499,6 +15564,10 @@ impl Meter {
                 making = crate::pipeline::making(),
             );
             crate::cardzones::report();
+            #[cfg(not(feature = "diagnostics"))]
+            if timing() {
+                gpu_timing_log(frames);
+            }
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();
             }

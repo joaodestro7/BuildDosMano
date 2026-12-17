@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.10 - Per-shader & per-pass GPU profiling breakdown
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### GPU Profiling (`LARP_GPU_TIMING=1`)
+- **Per-shader & per-pass GPU timings in release builds:** When **GPU Profiling** is turned ON in the launcher, `launcher.log` now prints every ~5 seconds:
+  - Total timed GPU ms/frame broken down by command kind (`dispatch`, `draw`, `draw_indexed`, `draw_mesh`, etc.).
+  - Dedicated **Ray Tracing walker breakdown** mapping shader hashes to readable pass names (e.g. `ScreenProbes_TraceRays`, `RTDistantShadowTrace`, `IrradianceCache`, `Primary_GatherVBuffer`).
+  - **Top 15 slowest individual shaders/passes** with exact `ms/frame`, `calls/frame`, and `max ms`.
+- **Zero overhead during normal play:** When **GPU Profiling** is OFF, no GPU timestamps or per-draw timing notes are recorded.
+
 ## 1.1.9 - Zero-rebuild CPU optimizations (Wave 1)
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
