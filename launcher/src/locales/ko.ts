@@ -1273,5 +1273,6 @@ export default {
   "Limits how far Frame Warp can rotate each frame. The default of 1.9° matches the NGX single-pass gather kernel. Higher values may cause artifacts at the edges of the screen.": "각 프레임의 최대 회전 각도를 설정합니다. 기본값인 1.9°는 NGX의 단일 패스 개더 커널에 맞춘 값입니다. 이보다 높이면 화면 가장자리에 왜곡이 생길 수 있습니다.",
   "RTX Reflex 2 Frame Warp": "RTX Reflex 2 Frame Warp",
   "Reduces camera input latency on RTX cards (optional).": "RTX 그래픽 카드에서 카메라 입력 지연을 줄입니다(선택 사항).",
-  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "실험적 기능입니다. HUD는 고정한 채 화면에 표시하기 직전에 카메라 시점을 보정합니다. NVIDIA RTX GPU와 nvngx_latewarp.dll(시스템 → 런타임 받기에서 설치)이 필요하며 업스케일링이 켜져 있어야 합니다. 프레임 생성을 끄거나 DLSS 프레임 생성을 사용하세요. FSR 및 XeSS 프레임 생성은 지원하지 않습니다. 기본값은 꺼짐입니다."
+  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "실험적 기능입니다. HUD는 고정한 채 화면에 표시하기 직전에 카메라 시점을 보정합니다. NVIDIA RTX GPU와 nvngx_latewarp.dll(시스템 → 런타임 받기에서 설치)이 필요하며 업스케일링이 켜져 있어야 합니다. 프레임 생성을 끄거나 DLSS 프레임 생성을 사용하세요. FSR 및 XeSS 프레임 생성은 지원하지 않습니다. 기본값은 꺼짐입니다.",
+  "Logging": "로깅"
 } satisfies Record<string, string>

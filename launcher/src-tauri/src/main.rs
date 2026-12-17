@@ -192,6 +192,12 @@ fn stop_process(state: State<'_, Launcher>) -> Reply<()> {
 }
 
 #[tauri::command]
+fn set_logging_enabled(state: State<'_, Launcher>, enabled: bool) -> Reply<()> {
+    state.runner.set_logging_enabled(enabled);
+    Ok(())
+}
+
+#[tauri::command]
 async fn runtime_status(larp_exe: PathBuf) -> Reply<Vec<runtimes::Status>> {
     async_runtime::spawn_blocking(move || {
         let root = process::runtime_dir(&larp_exe).ok();
@@ -538,6 +544,7 @@ fn main() {
             reset_bindings,
             start_process,
             stop_process,
+            set_logging_enabled,
             runtime_status,
             install_runtimes,
             import_runtime,

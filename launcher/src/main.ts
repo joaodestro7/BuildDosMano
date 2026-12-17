@@ -181,6 +181,7 @@ type NoticeAction = { label: string; action: string; primary?: boolean }
 let notice: { text: string; error: boolean; actions?: NoticeAction[] } | undefined
 let logLines: StoredLogLine[] = []
 let logFilter: LogFilter = 'all'
+let loggingEnabled = true
 let autoScroll = true
 let search = ''
 let settingsTab: SettingsTab = 'graphics'
@@ -2783,6 +2784,10 @@ function renderConsole(): string {
         ])}
         <div class="console-actions">
           <label class="console-autoscroll">
+            ${tx('Logging')}
+            ${renderSwitch('logging', 'console', 'Logging', loggingEnabled)}
+          </label>
+          <label class="console-autoscroll">
             ${tx('Auto-scroll')}
             ${renderSwitch('autoscroll', 'console', 'Auto-scroll', autoScroll)}
           </label>
@@ -3016,6 +3021,13 @@ function renderPane(): void {
   }
 
   updateChrome()
+}
+
+function setLoggingEnabled(enabled: boolean): void {
+  loggingEnabled = enabled
+  const toggle = el<HTMLInputElement>('logging-console')
+  if (toggle) toggle.checked = enabled
+  void invoke('set_logging_enabled', { enabled }).catch(() => undefined)
 }
 
 function setAutoScroll(enabled: boolean): void {
@@ -4437,6 +4449,8 @@ function wireEvents(): void {
       const action: ModChange = JSON.parse(decodeURIComponent(target.dataset.mod))
       const checked = target.checked
       void changeMods(() => setMod(action, checked))
+    } else if (target.dataset.logging && target instanceof HTMLInputElement) {
+      setLoggingEnabled(target.checked)
     } else if (target.dataset.autoscroll && target instanceof HTMLInputElement) {
       setAutoScroll(target.checked)
     } else if (target.dataset.launcherLanguage) {
@@ -4900,6 +4914,7 @@ async function main(): Promise<void> {
       updateChrome()
     }),
     listen<LogLine[]>('process-log', ({ payload }) => {
+      if (!loggingEnabled) return
       const ts = formatTimestamp()
       const currentKind = process?.kind
       const stamped: StoredLogLine[] = payload.map(line => {

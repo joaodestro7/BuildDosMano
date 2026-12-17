@@ -3,7 +3,11 @@ use std::{
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -61,9 +65,29 @@ struct Active {
     cancelled: bool,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Runner {
     active: Arc<Mutex<Active>>,
+    logging_enabled: Arc<AtomicBool>,
+}
+
+impl Default for Runner {
+    fn default() -> Self {
+        Self {
+            active: Arc::new(Mutex::new(Active::default())),
+            logging_enabled: Arc::new(AtomicBool::new(true)),
+        }
+    }
+}
+
+impl Runner {
+    pub fn set_logging_enabled(&self, enabled: bool) {
+        self.logging_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn logging_enabled(&self) -> bool {
+        self.logging_enabled.load(Ordering::Relaxed)
+    }
 }
 
 pub fn command(path: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -1195,7 +1219,7 @@ impl Runner {
                     }
                 }
             }
-            if !lines.is_empty() {
+            if !lines.is_empty() && self.logging_enabled() {
                 output.lines(&lines);
             }
             if let Some(message) = update {

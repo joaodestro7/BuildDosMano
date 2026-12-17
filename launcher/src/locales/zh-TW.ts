@@ -1302,5 +1302,6 @@ export default {
   "Limits how far Frame Warp can rotate each frame. The default of 1.9° matches the NGX single-pass gather kernel. Higher values may cause artifacts at the edges of the screen.": "限制每個影格的旋轉角度。預設值 1.9° 符合 NGX 單次取樣核心的範圍。較高的值可能導致螢幕邊緣出現瑕疵。",
   "RTX Reflex 2 Frame Warp": "RTX Reflex 2 影格扭曲",
   "Reduces camera input latency on RTX cards (optional).": "降低 RTX 顯示卡上的鏡頭輸入延遲（選用）。",
-  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "實驗性功能。在畫面顯示前的最後一刻調整攝影機視角，保持 HUD 位置不變。需要 NVIDIA RTX 顯示卡和 nvngx_latewarp.dll（可在「系統 → 執行環境」中一鍵安裝），並須啟用升頻功能。可關閉影格生成，或搭配 DLSS 影格生成使用。不支援 FSR 或 XeSS 影格生成。預設關閉。"
+  "Experimental. Adjusts the camera just before display without moving the HUD. Requires an NVIDIA RTX GPU, nvngx_latewarp.dll (install via Get Runtimes under System) and an active upscaler. Works without Frame Generation or with DLSS Frame Generation. FSR and XeSS Frame Generation are unsupported. Off by default.": "實驗性功能。在畫面顯示前的最後一刻調整攝影機視角，保持 HUD 位置不變。需要 NVIDIA RTX 顯示卡和 nvngx_latewarp.dll（可在「系統 → 執行環境」中一鍵安裝），並須啟用升頻功能。可關閉影格生成，或搭配 DLSS 影格生成使用。不支援 FSR 或 XeSS 影格生成。預設關閉。",
+  "Logging": "日誌記錄"
 } satisfies Record<string, string>
