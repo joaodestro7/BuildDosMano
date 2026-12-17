@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.9 - Zero-rebuild CPU optimizations (Wave 1)
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### CPU & frame-pacing optimizations
+- **Faster texture/buffer lookups during heavy scenes (`titleviews.rs`):** Replaced locking lookups with lock-free reads so CPU threads stop waiting on each other during dense 12k–15k draw-call city frames — lowers CPU frame time and smooths 1% lows.
+- **Faster memory change tracking (`watch.rs`):** Replaced slower page-table searches with an O(1) radix lookup table — cuts per-frame CPU overhead when checking which buffers changed.
+- **Less CPU overhead on memory reads (`safecopy.rs`):** Removed unnecessary per-read safety wrapper overhead in release builds — shaves CPU time across all game-to-GPU memory copies.
+- **Fewer micro-stutters on 8-core / 16-thread CPUs (`descriptor.rs`):** Added a smart spin-then-yield budget so threads waiting on descriptors don't starve other game or audio threads.
+- **Less thread contention on game memory (`xmem.rs`):** Split the guest memory registry into 32 independent shards so streaming, audio, and render threads rarely block each other.
+- **No Windows background power throttling (`runtime.rs`):** Disables Windows EcoQoS throttling by default (`LARP_DISABLE_ECOQOS=0` to opt out) while preserving high-precision audio mixer timers — prevents sudden FPS dips and audio hiccups caused by Windows parking/throttling threads.
+- **Faster command replay (`replay.rs`):** Added a dirty-tracking fast path so unchanged state is skipped instead of re-processed.
+- **Faster audio decoding (`xma.rs`):** Added bit-exact AVX2 SIMD acceleration for console XMA audio decoding — lowers background CPU usage during busy soundscapes.
+
 ## 1.1.7 - RAM & Windows Commit optimizations
 
 ### Memory & commit reductions (zero visual/FPS drawbacks)
