@@ -1722,6 +1722,13 @@ impl HostHeap {
     /// size, whose reads past it return zeros instead of reaching whatever
     /// the host placed after the buffer.
     pub(crate) fn raw_at(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
+        self.raw_at_fast(index, buffer, offset, len, true);
+    }
+
+    /// For a freshly allocated dynamic view slot. Without `keep_in_slot`, the
+    /// caller's list must already hold `buffer` through GPU completion,
+    /// including on cache hits.
+    pub(crate) fn raw_at_fast(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64, keep_in_slot: bool) {
         let Some(host) = host() else { return };
         let elements = (len / 4).clamp(1, u64::from(u32::MAX)) as u32;
         let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
@@ -1739,7 +1746,9 @@ impl HostHeap {
         };
         crate::byteviews::srv(&host.device, buffer, &desc, 4, self.cpu(index));
         self.set_shift(index, 0);
-        self.keep_shown(index, buffer);
+        if keep_in_slot {
+            self.keep_shown(index, buffer);
+        }
     }
 
     /// Makes slot `index` (a dynamic one) a raw buffer view that reads

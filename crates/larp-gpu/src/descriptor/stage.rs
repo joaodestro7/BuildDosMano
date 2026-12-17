@@ -230,6 +230,7 @@ pub(crate) fn use_region(
 }
 
 /// Whether `heap` is the view heap that holds the staged views.
+#[allow(dead_code)]
 pub(crate) fn region_in(heap: &ID3D12DescriptorHeap) -> bool {
     REGION.get().is_some_and(|r| windows::core::Interface::as_raw(&r._heap) == windows::core::Interface::as_raw(heap))
 }
@@ -243,7 +244,20 @@ fn heap() -> Option<&'static Heap> {
 #[inline]
 pub(crate) fn numbered(index: u32) -> Option<usize> {
     let heap = heap()?;
-    index.checked_sub(heap.base).filter(|&n| n < heap.slots).map(|n| n as usize)
+    numbered_in(heap.base, heap.slots, index)
+}
+
+#[inline(always)]
+pub(crate) fn numbered_in(base: u32, slots: u32, index: u32) -> Option<usize> {
+    index.checked_sub(base).filter(|&n| n < slots).map(|n| n as usize)
+}
+
+/// Staging `(base, slots)` if `heap` is the staging region's host heap.
+#[inline]
+pub(crate) fn region_bounds(heap: &ID3D12DescriptorHeap) -> Option<(u32, u32)> {
+    let region = self::heap()?;
+    (windows::core::Interface::as_raw(&region._heap) == windows::core::Interface::as_raw(heap))
+        .then_some((region.base, region.slots))
 }
 
 /// Where staging slot `slot` is.
@@ -702,6 +716,7 @@ pub(crate) fn mips_changed(handles: &[u64]) {
         debug_assert!(crate::mips::is_handle(handle));
         mip_version(handle).fetch_add(1, SeqCst);
     }
+    PUBLISHED.fetch_add(1, Release);
     for (index, table, counter) in [
         (&RANGED, &TABLE, N::Looked),
         (&RANGED_ENTRIES, &PLACED_TABLE, N::LookedPlaced),
@@ -847,6 +862,13 @@ static MOVED: AtomicU64 = AtomicU64::new(0);
 
 fn moved_now() {
     MOVED.fetch_add(1, Release);
+}
+
+static PUBLISHED: AtomicU64 = AtomicU64::new(0);
+
+/// Count of mip publications (invalidates per-list staged-view memos).
+pub(crate) fn published() -> u64 {
+    PUBLISHED.load(Acquire)
 }
 
 /// [`MOVED`], read before the [`quick`] loads it is to stand for.

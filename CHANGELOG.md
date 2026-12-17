@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 - Normal-Play CPU & GPU Submission Lift (VODKA v0.7.7 Draw Caches + GPU Detile Wave Batching)
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### Expected real-world gains
+- **8 KiB L1 `StagedMemo` & 64-entry `TransientTableCache` (`draw.rs`, `descriptor/stage.rs`):** Direct-mapped L1d cache for staged descriptor lookups (`list_entry` / `read_entry`) plus a 32-set 2-way cache for repeated transient descriptor tables → **significantly faster CPU draw-call preparation on dense 10,000+ draw-call city frames, lifting normal-gameplay FPS and 1% lows**.
+- **Batched descriptor table reads (`draw.rs`, `descriptor.rs`):** Replaces per-entry descriptor reads in `stand()` and `TableSnapshot::capture()` with `read_records_table_batch` / `read_records_handles` and branchless record comparison → **fewer memory stalls and less lock contention when scanning persistent and transient tables**.
+- **Per-list `table_const_raw_srv` cache & lock-free `raw_at_fast` (`draw.rs`, `descriptor/host.rs`):** Caches constant-buffer raw SRVs per command list and skips redundant descriptor-slot keep locks when the list already holds the buffer → **eliminates hundreds of redundant `CreateShaderResourceView` calls and dynamic slot allocations every frame**.
+- **Batched GPU texture detiling & startup prewarm (`host.rs`, `detile_gpu.rs`, `query.rs`):** Wires `detile_gpu::record_wave` so all GPU texture detile uploads in a wave share a single hoisted PSO/RootSignature and 3 batched resource barriers instead of 3 barriers per texture; prewarms 8 query chunks and the GPU detile pipeline at startup, and trims idle detile scratch arenas automatically → **smoother texture streaming and fewer micro-stutters while driving fast**.
+- **Expanded lock-free command-list caches (`host.rs`):** Upgrades `held_lately` to a 2-way 64-set cache (128 slots) and expands `used_lately` from 8 to 32 slots → **fewer mutex locks on repeat draw calls hitting the same buffers and render targets**.
+- **Accurate 5-second GPU Profiler divisor (`host.rs`):** Fixed a release-profiler bug where 5 seconds of GPU timestamps were divided by 1 second of frames (~5× inflation). Future `LARP_GPU_TIMING=1` logs now report exact true per-frame `ms/frame` and `calls/frame` (revealing compute shader `48426bae580a080c` is actually `~0.48 ms/frame` in 1 call/frame, not `2.3–3.9 ms` — left untouched to preserve 0% shader rebuild and clean visuals).
+
 ## 1.2.1 - Zero-GS DoF Composite & Tiled-Lighting GPU Optimization
 
 **Shader & pipeline cache:** **0% full rebuild required** — keep your existing shader cache. Only the 6 updated replacement shaders (and the pipelines using them) will refresh automatically in ~1–2 seconds on first launch.
