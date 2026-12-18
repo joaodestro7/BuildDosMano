@@ -330,7 +330,7 @@ fn submit_cut(this: This, lists: &[This]) {
 pub(crate) struct Ahead {
     queue: usize,
     to: usize,
-    head: Vec<(Vec<crate::list::Detached>, Vec<usize>)>,
+    head: Option<(Vec<crate::list::Detached>, Vec<usize>)>,
     tail: crate::list::Parts,
     lists: usize,
 }
@@ -339,10 +339,14 @@ pub(crate) struct Ahead {
 // which drains `submitahead` first.
 unsafe impl Send for Ahead {}
 
+/// Maximum host command lists combined into a single coalesced submission
+/// (kept well below `Host::execute_late`'s 256-list in-flight settle threshold).
+const MAX_COALESCED_LISTS: usize = 128;
+
 impl Ahead {
     fn take(this: This, lists: &[This]) -> Ahead {
         let cut = lists.iter().position(|&l| crate::list::cut_list(l)).unwrap_or(lists.len());
-        let head = if cut > 0 { vec![crate::list::detach(&lists[..cut])] } else { Vec::new() };
+        let head = (cut > 0).then(|| crate::list::detach(&lists[..cut]));
         let tail = if cut < lists.len() { crate::list::detach_parts(&lists[cut..]) } else { Vec::new() };
         Ahead {
             queue: this as usize,
@@ -357,23 +361,46 @@ impl Ahead {
         self.lists
     }
 
+    /// True if `other` is a consecutive `ExecuteCommandLists` on the exact same
+    /// title queue with no intervening waits/signals and fits under the batch cap.
+    pub(crate) fn can_coalesce(&self, other: &Ahead) -> bool {
+        self.queue == other.queue
+            && self.tail.is_empty()
+            && self.head.as_ref().is_some_and(|(t, _)| {
+                other.head.as_ref().is_some_and(|(nt, _)| t.len() + nt.len() <= MAX_COALESCED_LISTS)
+            })
+    }
+
+    /// Merges `other` after `self`, preserving exact list execution order.
+    pub(crate) fn coalesce(&mut self, other: Ahead) {
+        debug_assert!(self.can_coalesce(&other));
+        if let (Some((taken, order)), Some((next_taken, next_order))) = (&mut self.head, other.head) {
+            let shift = taken.len();
+            taken.extend(next_taken);
+            order.reserve(next_order.len());
+            order.extend(next_order.into_iter().map(|i| i + shift));
+        }
+        self.tail = other.tail;
+        self.lists += other.lists;
+    }
+
     pub(crate) fn run(self) {
         let this = self.queue as This;
         let Some(host) = crate::host::host() else {
             return;
         };
         let (now, behind) = if lock(&queue(this).held).is_empty() {
-            (self.head, Vec::new())
+            (self.head, None)
         } else {
-            (Vec::new(), self.head)
+            (None, self.head)
         };
-        for (taken, order) in now {
+        if let Some((taken, order)) = now {
             host.execute_late(taken, order, self.to, [0; 2]);
         }
         let mut pushed = false;
-        {
+        if behind.is_some() || !self.tail.is_empty() {
             let mut held = lock(&queue(this).held);
-            for (taken, order) in behind {
+            if let Some((taken, order)) = behind {
                 held.push_back(Held::Run(taken, order, [0; 2]));
                 pushed = true;
             }

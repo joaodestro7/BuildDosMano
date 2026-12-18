@@ -2725,6 +2725,18 @@ const GPU_TWIN_SYNCED: u8 = 3;
 const MOST_PENDING_CLOSES: usize = 64;
 static PENDING_CLOSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// Default OFF when `LARP_SUBMIT_AHEAD` is active so multi-threaded recording
+/// workers pay D3D12 `ID3D12GraphicsCommandList::Close()` instead of the single
+/// `larp-submit-ahead` thread. Override with `LARP_DEFER_CLOSE=1`/`0`.
+fn defer_close() -> bool {
+    static DEFER: OnceLock<bool> = OnceLock::new();
+    *DEFER.get_or_init(|| match std::env::var("LARP_DEFER_CLOSE").ok().as_deref().map(str::trim) {
+        Some(v) if matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "on" | "yes") => true,
+        Some(v) if matches!(v.to_ascii_lowercase().as_str(), "0" | "false" | "off" | "no") => false,
+        _ => !crate::submitahead::on(),
+    })
+}
+
 /// Timestamps per list; commands past them are not timed.
 pub(crate) const STAMPS: u32 = 4096;
 
@@ -12474,12 +12486,13 @@ impl HostList {
         self.close_native();
     }
 
-    /// Finish the title's recording work on its worker. Keep a bounded
-    /// number of native lists available to the submitter for maintenance
-    /// appended after the title's final command.
+    /// Finish the title's recording work on its worker. When `LARP_SUBMIT_AHEAD`
+    /// is active, close native lists eagerly on the multi-threaded recording
+    /// workers by default (`LARP_DEFER_CLOSE=1` to park for submit-thread close)
+    /// so D3D12 driver `Close()` overhead stays off the single submit-ahead thread.
     pub(crate) fn close_title(&self) {
         self.prepare_close();
-        let can_park = self.gpu_work.load(Ordering::Relaxed) >= GPU_COMMANDS && late() && !dred_on();
+        let can_park = defer_close() && self.gpu_work.load(Ordering::Relaxed) >= GPU_COMMANDS && late() && !dred_on();
         #[cfg(feature = "diagnostics")]
         let can_park = can_park && crate::capture::folder().is_none() && !crate::passrec::on();
         if can_park
@@ -15680,8 +15693,13 @@ impl Meter {
         let drops = crate::pipeline::take_drops();
         if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
             self.logged = std::time::Instant::now();
+            #[cfg(not(feature = "diagnostics"))]
+            let window_frames = (std::mem::take(&mut self.gpu_timing_frames) as f64).max(frames);
+            #[cfg(feature = "diagnostics")]
+            let window_frames = (self.copy_stats_frames as f64).max(frames);
             self.intervals_line();
-            crate::submitahead::line(frames);
+            crate::submitahead::line(window_frames);
+            crate::submitzones::line(window_frames);
             crate::reflex::line();
             #[cfg(feature = "diagnostics")]
             crate::descriptor::makings_line();
@@ -15791,9 +15809,7 @@ impl Meter {
             crate::cardzones::report();
             #[cfg(not(feature = "diagnostics"))]
             if timing() {
-                gpu_timing_log(std::mem::take(&mut self.gpu_timing_frames) as f64);
-            } else {
-                self.gpu_timing_frames = 0;
+                gpu_timing_log(window_frames);
             }
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();

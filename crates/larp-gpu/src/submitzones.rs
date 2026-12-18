@@ -12,8 +12,83 @@
 //! began.
 //! A reader of the trace finds the frames by "the title's present".
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::time::Instant;
 use larp_tracy::Zone;
+
+/// Number of `Host::submit` stage variants (`Place::Lock..=Place::Sync`).
+const STAGE_COUNT: usize = 17;
+
+const STAGE_NAMES: [&str; STAGE_COUNT] = [
+    "lock",
+    "plan",
+    "blocked",
+    "sweep",
+    "begin",
+    "ask_once",
+    "steps",
+    "preludes",
+    "flush",
+    "snapshots",
+    "pieces",
+    "textures",
+    "small_heap",
+    "card_before",
+    "execute",
+    "after",
+    "sync",
+];
+
+static STAGE_US: [AtomicU64; STAGE_COUNT] = [const { AtomicU64::new(0) }; STAGE_COUNT];
+static SUBMISSIONS: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// Active `(stage_index, started_at)` for lightweight release-mode submit phase timing.
+    static ACTIVE_STAGE: Cell<Option<(usize, Instant)>> = const { Cell::new(None) };
+}
+
+#[inline]
+fn stage_index(place: Place) -> Option<usize> {
+    let idx = place as usize;
+    (idx < STAGE_COUNT).then_some(idx)
+}
+
+#[inline]
+fn finish_stage() {
+    if let Some((idx, started)) = ACTIVE_STAGE.take() {
+        STAGE_US[idx].fetch_add(started.elapsed().as_micros() as u64, Relaxed);
+    }
+}
+
+/// Logs the per-frame `Host::submit` phase breakdown over the last 5-second window.
+pub(crate) fn line(frames: f64) {
+    if !crate::submitahead::on() || frames <= 0.0 {
+        return;
+    }
+    let subs = SUBMISSIONS.swap(0, Relaxed);
+    if subs == 0 {
+        return;
+    }
+    let us: [u64; STAGE_COUNT] = std::array::from_fn(|i| STAGE_US[i].swap(0, Relaxed));
+    let total_us: u64 = us.iter().sum();
+    let mut parts: Vec<(&str, f64)> = STAGE_NAMES
+        .iter()
+        .zip(us)
+        .filter_map(|(&name, u)| {
+            let ms = u as f64 / 1e3 / frames;
+            (ms >= 0.01).then_some((name, ms))
+        })
+        .collect();
+    parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let breakdown: Vec<String> = parts.into_iter().map(|(n, ms)| format!("{n} {ms:.2}ms")).collect();
+    tracing::info!(
+        "submit phases ({:.1} subs/frame, {:.2} ms/frame total): {}",
+        subs as f64 / frames,
+        total_us as f64 / 1e3 / frames,
+        breakdown.join(", ")
+    );
+}
 
 /// A place or stage that has a zone.
 #[derive(Clone, Copy)]
@@ -129,30 +204,39 @@ fn of(place: Place) -> Zone {
 pub(crate) struct Opened {
     zone: Option<Zone>,
     outer: Option<Zone>,
+    track_stage: bool,
 }
 
 /// In `place` until the guard goes.
 pub(crate) fn enter(place: Place) -> Opened {
     if !larp_tracy::ON {
-        return Opened { zone: None, outer: None };
+        return Opened { zone: None, outer: None, track_stage: false };
     }
     let zone = of(place);
     let outer = STAGE.with(|s| s.take());
-    Opened { zone: Some(zone), outer }
+    Opened { zone: Some(zone), outer, track_stage: false }
 }
 
 /// `Host::submit` until the guard goes: its first stage is the lock.
 pub(crate) fn submission() -> Opened {
+    let track_stage = crate::submitahead::on();
+    if track_stage {
+        SUBMISSIONS.fetch_add(1, Relaxed);
+        ACTIVE_STAGE.set(Some((Place::Lock as usize, Instant::now())));
+    }
     if !larp_tracy::ON {
-        return Opened { zone: None, outer: None };
+        return Opened { zone: None, outer: None, track_stage };
     }
     let zone = larp_tracy::zone!("submission");
     let outer = STAGE.with(|s| s.replace(Some(of(Place::Lock))));
-    Opened { zone: Some(zone), outer }
+    Opened { zone: Some(zone), outer, track_stage }
 }
 
 impl Drop for Opened {
     fn drop(&mut self) {
+        if self.track_stage {
+            finish_stage();
+        }
         if !larp_tracy::ON {
             return;
         }
@@ -167,6 +251,13 @@ impl Drop for Opened {
 
 /// The next stage of a submission (or the next part of a place).
 pub(crate) fn to(place: Place) {
+    if let Some(idx) = stage_index(place)
+        && let Some((prev, started)) = ACTIVE_STAGE.get()
+    {
+        let now = Instant::now();
+        STAGE_US[prev].fetch_add(now.saturating_duration_since(started).as_micros() as u64, Relaxed);
+        ACTIVE_STAGE.set(Some((idx, now)));
+    }
     if !larp_tracy::ON {
         return;
     }

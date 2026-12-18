@@ -741,53 +741,68 @@ fn taking(list: &List, host: &crate::host::HostList) {
 /// writes ([`end_at_write`]) gives its parts in order, its upload memory and
 /// draw state going with the last.
 pub(crate) fn detach(lists: &[This]) -> (Vec<Detached>, Vec<usize>) {
-    let mut taken: Vec<Detached> = Vec::new();
-    // The lists taken, with the places of their host lists in `taken`.
-    let mut seen = crate::host::FastMap::<This, std::ops::Range<usize>>::default();
-    let mut order = Vec::new();
-    for &this in lists {
-        if this.is_null() {
-            continue;
-        }
-        if let Some(places) = seen.get(&this) {
-            order.extend(places.clone());
-            continue;
-        }
-        // SAFETY: one of our lists, closed and submitted: nothing records
-        // into it until the title resets it.
-        let list = unsafe { &mut *this.cast_mut().cast::<List>() };
-        let compute = list
-            .host
-            .as_ref()
-            .map_or_else(|| compute_for(list.kind), |host| host.compute);
-        let Some(fresh) = spare_list(compute) else {
-            continue;
-        };
-        let Some(host) = list.host.replace(fresh) else {
-            continue;
-        };
-        taking(list, list.earlier.first().map_or(&host, |part| &part.host));
-        let earlier = std::mem::take(&mut list.earlier);
-        let uploads = std::mem::take(&mut *list.uploads.lock().unwrap_or_else(|e| e.into_inner()));
-        let spare = spare_state();
-        let state = std::mem::replace(&mut *list.state.lock().unwrap_or_else(|e| e.into_inner()), spare);
-        let start = taken.len();
-        for part in earlier {
-            taken.push(Detached {
-                host: part.host,
-                _uploads: Vec::new(),
-                _state: None,
-            });
-        }
-        taken.push(Detached {
-            host,
-            _uploads: uploads,
-            _state: Some(state),
-        });
-        let places = start..taken.len();
-        order.extend(places.clone());
-        seen.insert(this, places);
+    let cap = lists.len();
+    let mut taken: Vec<Detached> = Vec::with_capacity(cap);
+    let mut order = Vec::with_capacity(cap);
+    if cap == 0 {
+        return (taken, order);
     }
+    thread_local! {
+        static DETACH_SEEN: std::cell::RefCell<crate::host::FastMap<This, std::ops::Range<usize>>> =
+            std::cell::RefCell::new(crate::host::FastMap::default());
+    }
+    let track_dups = cap > 1;
+    DETACH_SEEN.with(|cell| {
+        let mut seen = cell.borrow_mut();
+        if track_dups {
+            seen.clear();
+        }
+        for &this in lists {
+            if this.is_null() {
+                continue;
+            }
+            if track_dups && let Some(places) = seen.get(&this) {
+                order.extend(places.clone());
+                continue;
+            }
+            // SAFETY: one of our lists, closed and submitted: nothing records
+            // into it until the title resets it.
+            let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+            let compute = list
+                .host
+                .as_ref()
+                .map_or_else(|| compute_for(list.kind), |host| host.compute);
+            let Some(fresh) = spare_list(compute) else {
+                continue;
+            };
+            let Some(host) = list.host.replace(fresh) else {
+                continue;
+            };
+            taking(list, list.earlier.first().map_or(&host, |part| &part.host));
+            let earlier = std::mem::take(&mut list.earlier);
+            let uploads = std::mem::take(&mut *list.uploads.lock().unwrap_or_else(|e| e.into_inner()));
+            let spare = spare_state();
+            let state = std::mem::replace(&mut *list.state.lock().unwrap_or_else(|e| e.into_inner()), spare);
+            let start = taken.len();
+            for part in earlier {
+                taken.push(Detached {
+                    host: part.host,
+                    _uploads: Vec::new(),
+                    _state: None,
+                });
+            }
+            taken.push(Detached {
+                host,
+                _uploads: uploads,
+                _state: Some(state),
+            });
+            let places = start..taken.len();
+            order.extend(places.clone());
+            if track_dups {
+                seen.insert(this, places);
+            }
+        }
+    });
     (taken, order)
 }
 

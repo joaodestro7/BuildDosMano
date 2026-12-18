@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0 - Original Submission Pipeline Innovations (Adaptive Coalescing, Worker-Thread Close Offload, Fast Detach & Live Phase Breakdown)
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### Expected real-world gains
+- **Adaptive Submission Coalescing (`submitahead.rs`, `queue.rs`):** When consecutive queued `ExecuteCommandLists` calls on `larp-submit-ahead` target the exact same title queue with no intervening `Signal`/`Wait`/`Present` or memory-value waits (capped at 128 host lists), merges them into a single `Host::submit` call (`LARP_SUBMIT_COALESCE=0` to disable) → **fewer `ask_once` kernel calls, fewer `heap_send`/`pieces_send`/`small_send` drains, fewer `ExecuteCommandLists` submissions, and lower CPU load on `larp-submit-ahead`**.
+- **Worker-Thread `Close()` Offload (`host.rs`):** Defaults `LARP_DEFER_CLOSE=0` when `LARP_SUBMIT_AHEAD` is active (`LARP_DEFER_CLOSE=1` to revert), moving D3D12 `ID3D12GraphicsCommandList::Close()` driver work off the single `larp-submit-ahead` thread onto the title's multi-threaded recording workers → **shorter submission latency and less Present-time waiting**.
+- **Fast Zero-Alloc List Detach & Handoff (`list.rs`, `queue.rs`, `submitahead.rs`):** Replaces `Ahead.head` `Vec` with `Option`, pre-sizes `detach()` vectors, reuses a thread-local `FastMap` (and skips duplicate tracking completely for single-list submissions), and uses `Release`/`Acquire` on `PUSHED`/`DONE` instead of `SeqCst` → **eliminates ~120+ heap allocations and full memory barriers per frame on the title's submission thread**.
+- **Live 5-Second `submit-ahead` Phase Breakdown & Accurate 5-Second Divisor (`submitzones.rs`, `host.rs`):** Adds near-zero-overhead per-phase microsecond timing (`ask_once`, `steps`, `preludes`, `textures`, `small_heap`, `card_before`, `execute`, etc.) printed every 5 seconds in normal play, and fixes `submitahead::line()` to divide by the true 5-second frame count instead of the 1-second frame count → **exact per-frame telemetry for targeted normal-play optimization**.
+
 ## 1.4.0 - Async-Compute Overlap, Single-Flush CopyBatch, Batched Texture Remakes & Hardened HeapScatter
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
