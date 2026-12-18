@@ -2904,13 +2904,25 @@ pub(crate) fn record_as_made(handle: u64) {
 /// After the drain made the due slot at `handle` again: one still due was
 /// not made (no shader-visible heap has the handle: every other making
 /// ends the hold), and the hold is given up.
+#[allow(dead_code)]
 pub(crate) fn tried(handle: u64) {
+    tried_batch(&[handle]);
+}
+
+/// Batched [`tried`]: acquires `HELD` at most once (and skips locking when
+/// `HOLDING == 0`) for an entire `due` batch.
+pub(crate) fn tried_batch(handles: &[u64]) {
+    if handles.is_empty() || HOLDING.load(Relaxed) == 0 {
+        return;
+    }
     let mut held = held();
-    if held.get(&handle).is_some_and(|h| h.due)
-        && let Some(h) = held.remove(&handle)
-    {
-        HOLDING.fetch_sub(1, Relaxed);
-        h.given_up(GAVE_UP_NOT_MADE);
+    for &handle in handles {
+        if held.get(&handle).is_some_and(|h| h.due)
+            && let Some(h) = held.remove(&handle)
+        {
+            HOLDING.fetch_sub(1, Relaxed);
+            h.given_up(GAVE_UP_NOT_MADE);
+        }
     }
 }
 
@@ -4364,8 +4376,22 @@ pub(crate) fn take() -> Option<Drained> {
         match taken {
             Ok(taken) => break taken?,
             Err(unread) => {
-                for late in &unread {
-                    read_late(late, true);
+                if unread.len() >= 2 {
+                    let workers = unread.len().min(4);
+                    let next = std::sync::atomic::AtomicUsize::new(0);
+                    std::thread::scope(|s| {
+                        for _ in 0..workers {
+                            s.spawn(|| loop {
+                                let i = next.fetch_add(1, Relaxed);
+                                let Some(late) = unread.get(i) else { break };
+                                read_late(late, true);
+                            });
+                        }
+                    });
+                } else {
+                    for late in &unread {
+                        read_late(late, true);
+                    }
                 }
             }
         }

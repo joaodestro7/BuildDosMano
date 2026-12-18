@@ -1859,6 +1859,10 @@ impl HostHeap {
         self.make_from(index, handle, by, false, None)
     }
 
+    pub(super) fn mirror_in_batch(&self, index: u32, handle: u64, by: By, batch: &mut RemakeBatch) {
+        let _ = self.make_from(index, handle, by, false, Some(batch));
+    }
+
     /// [`HostHeap::mirror_by`]; `again`: the record is taken for changed
     /// whether it is or not ([`HostHeap::remake`]).
     ///

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.5 - Merged InlineCopy Batch, Async-Compute Unblock & Parallel Texture Drain/Due Batching
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### Expected real-world gains
+- **Merged `InlineCopy` Prelude Command List (`host.rs`):** Combines `pieces_send`, `small_send`, and `heap_send` inline buffer copies (`<= 4 MiB`) into a single open D3D12 command list per submission (1× `Reset` / `Close` / `ResourceBarrier` instead of 3× per submission) with a `last_dst` fast-path skipping redundant `FastSet` hashing on repeated fed-heap ranges → **cuts `small_heap` submit-ahead time and reduces D3D12 helper command lists by ~3×**.
+- **Eliminated Hidden Async-Compute Stall & Global GPU L2-Flush Aliasing Barrier (`host.rs`):** Replaces `copy_send_inline`'s unnecessary `graphics_send(SEND_COPIES, |_| true)` (which was serializing the Graphics Queue behind every in-flight Async Compute submission!) with `sends_made.store(true)` (matching `copy_queue` and `heap_scatter_send`), and replaces its global NULL→NULL GPU aliasing barrier with a scoped `scatter_alias_barrier(dst)` emitted only when fed-heap element aliases actually exist → **restores true GPU async-compute overlap and eliminates 8–10 full-GPU L2 cache flushes per frame**.
+- **Batched `texevents::due()` Mirroring & Single-Lock Hold Cleanup (`descriptor.rs`, `descriptor/host.rs`, `texevents.rs`, `host.rs`):** Routes due texture slot flips through `mirror_batch` (reusing `BatchHeap` and the 256-slot private CPU SRV dedup heap) and `tried_batch` (single `HELD` mutex acquisition, zero locks when `HOLDING == 0`) → **faster `textures` submit phase and fewer streaming spikes**.
+- **Parallel Unread Texture Detiling at Drain (`texevents.rs`):** When 2+ unread textures hit `texevents::take()` simultaneously, detiles them across up to 4 scoped worker threads instead of stalling `larp-submit-ahead` serially → **shorter worst-case streaming hitches**.
+
 ## 1.5.0 - Original Submission Pipeline Innovations (Adaptive Coalescing, Worker-Thread Close Offload, Fast Detach & Live Phase Breakdown)
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.

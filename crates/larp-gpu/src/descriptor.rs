@@ -251,6 +251,27 @@ pub(crate) fn mirror_now(handle: u64) {
     mirror(handle, host::By::Drain);
 }
 
+/// Batched [`mirror_now`]: resolves the shader-visible heap once per contiguous
+/// run and deduplicates identical texture SRVs through a private scratch heap.
+pub(crate) fn mirror_batch(handles: &[u64], by: host::By) {
+    if handles.is_empty() {
+        return;
+    }
+    let mut last: Option<BatchHeap> = None;
+    let mut batch = host::RemakeBatch::new(false, handles.len());
+    for &handle in handles {
+        if !last.as_ref().is_some_and(|heap| heap.contains(handle)) {
+            last = BatchHeap::resolve(handle);
+        }
+        if let Some(heap) = &last {
+            let index = ((handle - heap.range.start) / heap.step) as u32;
+            heap.host.mirror_in_batch(index, handle, by, &mut batch);
+        } else {
+            with_host_or_pending(handle, |host, index| host.mirror_in_batch(index, handle, by, &mut batch));
+        }
+    }
+}
+
 /// The title is about to give the view slot at `handle` back to its pool
 /// of single views (`desc_view_pool_free`), which has not run yet: what the
 /// slot showed of the texture registry is over (`crate::texevents`

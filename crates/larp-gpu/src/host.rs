@@ -7611,12 +7611,28 @@ fn coalesce_sends() -> bool {
     })
 }
 
+/// One open graphics command list accumulating consecutive inline buffer
+/// copies (`pieces_send` + `small_send` + `heap_send`) into a single `Reset` /
+/// `Close` / `ResourceBarrier` batch per submission.
+struct InlineCopy {
+    small: Small,
+    number: u64,
+    counts: [u64; 2 * COPY_CLASSES],
+    last_dst: usize,
+    dst_seen: FastSet<usize>,
+    to_common: Vec<D3D12_RESOURCE_BARRIER>,
+    heap_dst: Option<ID3D12Resource>,
+}
+
 /// Closed helper command lists built during a `GRAPHICS` submission that will
 /// be prepended into its `ExecuteCommandLists` call to avoid separate
 /// `ExecuteCommandLists` (`vkQueueSubmit`) round-trips.
 #[derive(Default)]
 struct PreludeSends {
     lists: Vec<Option<ID3D12CommandList>>,
+    /// Currently open inline buffer-copy list; closed automatically before any
+    /// non-copy helper list is pushed, flushed, or prepended.
+    inline_copy: Option<InlineCopy>,
     /// Loaded mip handles whose upload was deferred in `lists`; notified via
     /// `crate::mips::sent` immediately after `ExecuteCommandLists`.
     mips_sent: Vec<u64>,
@@ -7625,10 +7641,48 @@ struct PreludeSends {
 
 impl PreludeSends {
     fn is_empty(&self) -> bool {
-        self.lists.is_empty()
+        self.lists.is_empty() && self.inline_copy.is_none()
+    }
+
+    fn close_inline_copy(&mut self) {
+        let Some(mut ic) = self.inline_copy.take() else {
+            return;
+        };
+        let (lease, list) = ic.small;
+        if let Some(dst) = ic.heap_dst.as_ref()
+            && crate::shadow::fed_heap_has_element_aliases()
+        {
+            ic.to_common.push(scatter_alias_barrier(dst));
+        }
+        // SAFETY: `list` is open on its own lease and all destinations live
+        // until `ic.number` finishes on `GRAPHICS`.
+        let closed = unsafe {
+            crate::submitzones::host(|| -> windows::core::Result<ID3D12CommandList> {
+                if !ic.to_common.is_empty() {
+                    list.ResourceBarrier(&ic.to_common);
+                }
+                crate::cardzones::layer_close(&list);
+                list.Close()?;
+                list.cast()
+            })
+        };
+        let cmd = match closed {
+            Ok(cmd) => cmd,
+            Err(e) => fail(format_args!("inline copies could not be closed on the graphics queue ({e})")),
+        };
+        crate::cardzones::layer_prepend(&list, crate::queues::GRAPHICS);
+        keep_small(ic.number, (lease, list), Vec::new());
+        for (counter, count) in COPY_COUNTS.iter().zip(ic.counts) {
+            if count != 0 {
+                counter.fetch_add(count, Ordering::Relaxed);
+            }
+        }
+        COPY_COUNTS[COPY_LIST_COUNT].fetch_add(1, Ordering::Relaxed);
+        self.lists.push(Some(cmd));
     }
 
     fn push(&mut self, list: ID3D12CommandList) {
+        self.close_inline_copy();
         self.lists.push(Some(list));
     }
 
@@ -8511,68 +8565,64 @@ impl Host {
         if plan.is_empty() {
             return true;
         }
-        let Some((lease, list)) = self.small_list() else {
-            return false;
-        };
-        self.graphics_send(crate::queues::SEND_COPIES, |_| true);
-        // If any prior large upload is still pending on `copy_queue`, order
-        // `GRAPHICS` behind it first (returns immediately with zero waits when
-        // nothing was sent on `copy_queue`).
-        self.behind_copies(crate::queues::GRAPHICS);
-        crate::cardzones::layer(&list, false, "layer: inline buffer copies");
-        let mut counts = [0u64; 2 * COPY_CLASSES];
-        let mut dst_seen: FastSet<usize> = FastSet::default();
-        let mut to_common: Vec<D3D12_RESOURCE_BARRIER> = Vec::new();
-        let mut wrote_heap = false;
-        // SAFETY: the list's last submission finished; caller keeps sources and
+        // Separate drains of the same class can overwrite earlier bytes; close
+        // the prior inline batch before recording another drain of that class.
+        if let Some(ic) = prelude.inline_copy.as_ref()
+            && copies.iter().any(|c| ic.counts[2 * c.class as usize] != 0)
+        {
+            prelude.close_inline_copy();
+        }
+        if prelude.inline_copy.is_none() {
+            let Some((lease, list)) = self.small_list() else {
+                return false;
+            };
+            // Disjoint final ranges (same contract as `copy_queue` and
+            // `heap_scatter_send`): earlier compute flights need no wait, while
+            // later compute submissions observe the upload mark via `sends_made`.
+            self.sends_made.store(true, Ordering::Relaxed);
+            // If any prior large upload is still pending on `copy_queue`, order
+            // `GRAPHICS` behind it first (zero waits when `copy_queue` is idle).
+            self.behind_copies(crate::queues::GRAPHICS);
+            crate::cardzones::layer(&list, false, "layer: inline buffer copies");
+            prelude.inline_copy = Some(InlineCopy {
+                small: (lease, list),
+                number,
+                counts: [0u64; 2 * COPY_CLASSES],
+                last_dst: 0,
+                dst_seen: FastSet::default(),
+                to_common: Vec::new(),
+                heap_dst: None,
+            });
+        }
+        let ic = prelude.inline_copy.as_mut().expect("inline_copy initialized above");
+        let list = &ic.small.1;
+        // SAFETY: the list is open on its own lease; caller keeps sources and
         // destinations alive until `number` finishes on `GRAPHICS`.
-        let recorded = unsafe {
-            crate::submitzones::host(|| -> windows::core::Result<()> {
+        unsafe {
+            crate::submitzones::host(|| {
                 plan.emit(upload, |index, at, offset, len| {
                     let copy = &copies[index];
                     let dst = copy.to.borrow();
                     list.CopyBufferRegion(dst, at, copy.from.borrow(), offset, len);
-                    counts[2 * copy.class as usize] += 1;
-                    counts[2 * copy.class as usize + 1] += len;
-                    if matches!(copy.class, CopyClass::Heap) {
-                        wrote_heap = true;
+                    ic.counts[2 * copy.class as usize] += 1;
+                    ic.counts[2 * copy.class as usize + 1] += len;
+                    let raw = dst.as_raw() as usize;
+                    if raw != ic.last_dst {
+                        ic.last_dst = raw;
+                        if ic.dst_seen.insert(raw) {
+                            ic.to_common.push(transition(
+                                dst,
+                                D3D12_RESOURCE_STATE_COPY_DEST,
+                                D3D12_RESOURCE_STATE_COMMON,
+                            ));
+                        }
                     }
-                    if dst_seen.insert(dst.as_raw() as usize) {
-                        to_common.push(transition(
-                            dst,
-                            D3D12_RESOURCE_STATE_COPY_DEST,
-                            D3D12_RESOURCE_STATE_COMMON,
-                        ));
+                    if matches!(copy.class, CopyClass::Heap) && ic.heap_dst.is_none() {
+                        ic.heap_dst = Some(dst.clone());
                     }
                 });
-                if wrote_heap {
-                    // Later lists in the same coalesced batch may read through
-                    // typed/placed aliases over the fed heap.
-                    to_common.push(D3D12_RESOURCE_BARRIER {
-                        Type: D3D12_RESOURCE_BARRIER_TYPE_ALIASING,
-                        ..Default::default()
-                    });
-                }
-                if !to_common.is_empty() {
-                    list.ResourceBarrier(&to_common);
-                }
-                crate::cardzones::layer_close(&list);
-                list.Close()?;
-                prelude.push(list.cast()?);
-                Ok(())
-            })
-        };
-        if let Err(e) = recorded {
-            fail(format_args!("inline copies could not be recorded on the graphics queue ({e})"));
+            });
         }
-        crate::cardzones::layer_prepend(&list, crate::queues::GRAPHICS);
-        keep_small(number, (lease, list), Vec::new());
-        for (counter, count) in COPY_COUNTS.iter().zip(counts) {
-            if count != 0 {
-                counter.fetch_add(count, Ordering::Relaxed);
-            }
-        }
-        COPY_COUNTS[COPY_LIST_COUNT].fetch_add(1, Ordering::Relaxed);
         true
     }
 
@@ -8689,10 +8739,8 @@ impl Host {
         let due = crate::texevents::due();
         if !due.is_empty() {
             let began = std::time::Instant::now();
-            for handle in due {
-                crate::descriptor::mirror_now(handle);
-                crate::texevents::tried(handle);
-            }
+            crate::descriptor::mirror_batch(&due, crate::descriptor::host::By::Drain);
+            crate::texevents::tried_batch(&due);
             crate::texevents::flips_took(began.elapsed().as_micros() as u64);
         }
         // Last, so that a slot held on a released texture is flipped
@@ -9413,6 +9461,7 @@ impl Host {
     /// single `ExecuteCommandLists` batch (used when `card_before` needs to
     /// submit under `QUEUE_ORDER` behind earlier sends).
     fn flush_prelude_sends(&self, submitted: &mut [u64; 2], prelude: &mut PreludeSends) {
+        prelude.close_inline_copy();
         if prelude.is_empty() {
             return;
         }
@@ -11777,6 +11826,7 @@ impl Host {
                 // prelude so `self.sends_at` signals before the heavy graphics
                 // lists and async COMPUTE can overlap with them.
                 if let Some(ref mut prelude) = prelude_sends {
+                    prelude.close_inline_copy();
                     prelude_split = prepend_batch(
                         &mut prelude.lists,
                         &mut lists,
