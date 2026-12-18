@@ -332,14 +332,36 @@ const MAX_SPAN_BYTES: u64 = 256 << 10;
 /// Maximum total gap bytes bridged across one flush batch.
 const MAX_BRIDGED_GAP_BYTES: u64 = 1024 << 10;
 
+static HEAP_SCATTER_FAILED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn note_heap_scatter_failed() {
+    HEAP_SCATTER_FAILED.store(true, Ordering::Release);
+}
+
+/// Use one switch for graphics scatter, drain scheduling and the gap default.
+pub(crate) fn heap_scatter_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    let on = *ON.get_or_init(|| scatter_requested(std::env::var("LARP_HEAP_SCATTER").ok().as_deref()));
+    on && !HEAP_SCATTER_FAILED.load(Ordering::Acquire)
+}
+
+fn scatter_requested(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn default_gap(scatter: bool) -> u64 {
+    if scatter { 0 } else { COALESCE_GAP }
+}
+
 fn coalesce_gap() -> u64 {
-    static GAP: OnceLock<u64> = OnceLock::new();
-    *GAP.get_or_init(|| {
+    static EXPLICIT: OnceLock<Option<u64>> = OnceLock::new();
+    let explicit = *EXPLICIT.get_or_init(|| {
         std::env::var("LARP_HEAP_GAP")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
-            .unwrap_or(COALESCE_GAP)
-    })
+    });
+    // Scatter entries are cheap. Avoid reading and staging unwritten bytes.
+    explicit.unwrap_or_else(|| default_gap(heap_scatter_enabled()))
 }
 
 fn coalesce_on() -> bool {

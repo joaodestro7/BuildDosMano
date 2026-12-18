@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 - Async-Compute Overlap, Single-Flush CopyBatch, Batched Texture Remakes & Hardened HeapScatter
+
+**Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
+
+### Expected real-world gains
+- **Async-Compute Overlap & Smart Prelude Splitting (`queues.rs`, `host.rs`):** Only splits the graphics upload prelude when the async compute queue has been active in the last 4 frames (`split_async_prelude`), eliminates unnecessary extra `ExecuteCommandLists` + fence signals on graphics-only frames, and avoids stalling the graphics queue behind in-flight compute work on disjoint fed-heap scatter uploads → **better GPU overlap between compute and graphics queues and smoother frame pacing in normal play**.
+- **Single-Flush `CopyBatch` (`host.rs`):** Merges `heap_send`, `pieces_send`, and `small_send` copy-queue uploads into a single copy command list per submission (sharing one `tiles_fence` wait and flushing early only for large `>= 256 KiB` DMA bursts, while keeping `<= 4 MiB` graphics-prelude inline copies intact) → **fewer D3D12 copy submissions and lower CPU submission overhead**.
+- **Batched Texture Descriptor Remakes with `Hold::Unchanged` Skip & Private SRV Dedup Heap (`texevents.rs`, `descriptor.rs`, `descriptor/host.rs`, `host.rs`):** Skips recreating texture SRVs when a slot's resolved descriptor words and resource are already current, skips enqueueing non-shader-visible heap writes for mirroring, resolves heap placements once per batch, and deduplicates identical texture SRVs via a 256-slot private CPU scratch heap (`CopyDescriptorsSimple`) → **fewer streaming hitches while driving fast and lower CPU descriptor-remake overhead**.
+- **Hardened Prelude `HeapScatter` & Zero-Gap `heapfeed` (`heapfeed.rs`, `shadow.rs`, `host.rs`):** Thread-local reusable `ScatterScratch` (zero per-frame allocations), supports unaligned tail spans alongside 4-byte-aligned compute scatter, reuses the graphics queue's existing fence mark instead of a private fence, emits the fed-heap aliasing barrier only when element aliases exist, and defaults `heapfeed` coalescing gap to 0 when `LARP_HEAP_SCATTER=1` is opted in → **zero-allocation GPU scatter path with fewer GPU barriers and fence signals**.
+
 ## 1.3.0 - Normal-Play CPU & GPU Submission Lift (VODKA v0.7.7 Draw Caches + GPU Detile Wave Batching)
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
