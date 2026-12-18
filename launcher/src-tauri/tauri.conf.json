@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Build dos Mano",
-  "version": "1.5.5",
-  "identifier": "mano",
+  "productName": "Build dos Mano Dev",
+  "version": "1.6.0",
+  "identifier": "mano-dev",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -13,7 +13,7 @@
     "windows": [{
       "label": "main",
       "create": false,
-      "title": "Build dos Mano",
+      "title": "Build dos Mano Dev",
       "decorations": false,
       "width": 1040,
       "height": 700,

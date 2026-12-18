@@ -35,7 +35,7 @@ pub struct Paths {
     pub cache_dir: PathBuf,
     pub bindings: PathBuf,
     pub shader_replace: PathBuf,
-    /// Extra mods folder (`LARP_MODS_DIR`), searched before `mods` beside vodka.exe.
+    /// Extra mods folder (`LARP_MODS_DIR`), searched before `mods` beside launcherdosmano-dev.exe.
     pub mods_dir: PathBuf,
 }
 
@@ -248,24 +248,15 @@ impl Config {
             .filter(|dir| !dir.as_os_str().is_empty())
             .flat_map(|dir| {
                 [
-                    dir.join("launcherdosmano.exe"),
-                    dir.join("bin").join("launcherdosmano.exe"),
-                    dir.join("larp.exe"),
-                    dir.join("bin").join("larp.exe"),
+                    dir.join("launcherdosmano-dev.exe"),
+                    dir.join("bin").join("launcherdosmano-dev.exe"),
                 ]
             })
             .find(|file| file.is_file())
             .unwrap_or_default();
-        let bindings = from_env("LARP_MNK_BINDINGS").unwrap_or_else(|| {
-            let file = game_dir.join("bindings.ini");
-            if file.is_absolute() && file.is_file() {
-                file
-            } else {
-                PathBuf::new()
-            }
-        });
+        // Do not auto-discover bindings.ini from the shared game_dir.
+        let bindings = from_env("LARP_MNK_BINDINGS").unwrap_or_default();
         let data_dir = from_env("LARP_DATA_DIR")
-            .or_else(|| existing_subdir(&game_dir, "data"))
             .or_else(|| beside.and_then(|dir| existing_subdir(dir, "data")))
             .unwrap_or_else(|| base.join("data"));
         // A portable install keeps its cache beside the launcher (#709).
@@ -471,7 +462,8 @@ pub fn is_launcher_exe(path: &Path) -> bool {
         .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| {
-            n.eq_ignore_ascii_case("mano-launcher.exe")
+            n.eq_ignore_ascii_case("mano-launcher-dev.exe")
+                || n.eq_ignore_ascii_case("mano-launcher.exe")
                 || n.eq_ignore_ascii_case("vodka-launcher.exe")
                 || n.eq_ignore_ascii_case("larp-launcher.exe")
         });
@@ -498,11 +490,11 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-                "Select the Build dos Mano executable (launcherdosmano.exe)"
+                "Select the Build dos Mano Dev executable (launcherdosmano-dev.exe)"
             );
             ensure!(
                 !is_launcher_exe(path),
-                "That is the launcher itself (mano-launcher.exe). Select launcherdosmano.exe instead."
+                "That is the launcher itself (mano-launcher-dev.exe). Select launcherdosmano-dev.exe instead."
             );
         }
         "dataDir" => {
@@ -540,24 +532,10 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
 }
 
 pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
-    let is_legacy_name = paths
-        .larp_exe
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("larp.exe") || n.eq_ignore_ascii_case("vodka.exe"));
-    if is_legacy_name
-        && let Some(parent) = paths.larp_exe.parent()
-    {
-        let sibling = parent.join("launcherdosmano.exe");
-        if sibling.is_file() {
-            paths.larp_exe = sibling;
-            return true;
-        }
-    }
     if (paths.larp_exe.as_os_str().is_empty() || !paths.larp_exe.is_file())
         && let Some(dir) = beside
     {
-        let beside_core = dir.join("launcherdosmano.exe");
+        let beside_core = dir.join("launcherdosmano-dev.exe");
         if beside_core.is_file() {
             paths.larp_exe = beside_core;
             return true;
@@ -685,18 +663,23 @@ mod tests {
     }
 
     #[test]
-    fn migrates_legacy_larp_exe_to_launcherdosmano_exe() {
+    fn does_not_migrate_from_main_or_legacy_exes() {
         let dir = tempfile::tempdir().unwrap();
-        let legacy = dir.path().join("larp.exe");
-        let core = dir.path().join("launcherdosmano.exe");
-        fs::write(&legacy, b"old").unwrap();
-        fs::write(&core, b"new").unwrap();
-        let mut paths = Paths {
-            larp_exe: legacy,
-            ..Paths::default()
-        };
-        assert!(migrate_core_exe(&mut paths, None));
-        assert_eq!(paths.larp_exe, core);
+        let dev_core = dir.path().join("launcherdosmano-dev.exe");
+        fs::write(&dev_core, b"dev").unwrap();
+        for other_name in ["larp.exe", "vodka.exe", "launcherdosmano.exe"] {
+            let other = dir.path().join(other_name);
+            fs::write(&other, b"other").unwrap();
+            let mut paths = Paths {
+                larp_exe: other.clone(),
+                ..Paths::default()
+            };
+            assert!(!migrate_core_exe(&mut paths, Some(dir.path())));
+            assert_eq!(paths.larp_exe, other);
+        }
+        let mut empty = Paths::default();
+        assert!(migrate_core_exe(&mut empty, Some(dir.path())));
+        assert_eq!(empty.larp_exe, dev_core);
     }
 
     #[test]

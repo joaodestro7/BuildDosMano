@@ -58,7 +58,7 @@ const SETTING: u32 = 0x001A_BC0F;
 const BIT: u32 = 0x4000_0000;
 
 /// The profile a program with none is put into.
-const PROFILE: &str = "mano";
+const PROFILE: &str = "mano-dev";
 
 /// `NvAPI_Status` values with a meaning here.
 const SETTING_NOT_FOUND: i32 = -160;

@@ -15,7 +15,7 @@ fn rollback_version(tag: &str) -> Result<SemVer> {
     ensure!(
         version >= parse_semver(FIRST_PAIRED_BUILD).unwrap()
             && version < parse_semver(CURRENT_VERSION).context("Invalid launcher version")?,
-        "Choose an older Build dos Mano release from v{FIRST_PAIRED_BUILD} onward"
+        "Choose an older Build dos Mano Dev release from v{FIRST_PAIRED_BUILD} onward"
     );
     Ok(version)
 }
@@ -122,10 +122,9 @@ pub(super) fn release(source: Source, tag: Option<&str>) -> Result<UpdateInfo> {
     info(source, fetch(source, &suffix)?, tag)
 }
 
-pub(super) fn rollback(tag: &str) -> Result<UpdateInfo> {
-    rollback_version(tag)?;
-    release(Source::GitHub, Some(tag))
-        .map_err(|github| anyhow!("Could not verify {tag}. GitHub: {github:#}"))
+/// Dev builds do not roll back to main Build dos Mano releases.
+pub(super) fn rollback(_tag: &str) -> Result<UpdateInfo> {
+    bail!("Rollback is disabled in Build dos Mano Dev builds.")
 }
 
 fn eligible(source: Source, releases: Vec<GitHubRelease>) -> Vec<UpdateInfo> {
@@ -140,6 +139,7 @@ fn eligible(source: Source, releases: Vec<GitHubRelease>) -> Vec<UpdateInfo> {
     versions.into_values().rev().collect()
 }
 
+#[allow(dead_code)]
 fn list(source: Source) -> Result<Vec<UpdateInfo>> {
     let suffix = match source {
         Source::GitHub => "?per_page=100",
@@ -147,14 +147,15 @@ fn list(source: Source) -> Result<Vec<UpdateInfo>> {
     Ok(eligible(source, fetch(source, suffix)?))
 }
 
+/// Dev builds do not list or roll back to main Build dos Mano releases.
 pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
-    list(Source::GitHub).map_err(|github| anyhow!("Could not list releases. GitHub: {github:#}"))
+    Ok(Vec::new())
 }
 
 // The checksum authenticates the ZIP against the release metadata. Check the
 // actual payload as well to catch mislabelled or mixed release artifacts.
 fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
-    ensure!(exe.starts_with(b"MZ"), "Not a Build dos Mano executable");
+    ensure!(exe.starts_with(b"MZ"), "Not a Build dos Mano Dev executable");
     let mut stamp = None;
     for (offset, _) in exe.iter().enumerate().filter(|(_, b)| **b == b'M') {
         let Some(id) = exe[offset..]
@@ -170,12 +171,12 @@ fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
         {
             ensure!(
                 stamp.is_none_or(|prev| prev == id),
-                "Conflicting Build dos Mano build IDs"
+                "Conflicting Build dos Mano Dev build IDs"
             );
             stamp = Some(id);
         }
     }
-    stamp.context("Missing Build dos Mano build ID")
+    stamp.context("Missing Build dos Mano Dev build ID")
 }
 
 // A suffix alone does not prove this is a self-update artifact. The runner

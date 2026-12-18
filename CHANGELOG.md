@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0 - Dev Branch Isolation & DXIL Shader Translator GPU Optimizations (`larp-shader`)
+
+**Shader & pipeline cache:** **Full fresh compile into isolated `%APPDATA%\mano-dev\cache`** — because this is the isolated `dev` build (`Build dos Mano Dev`), your main `v1.5.5` install (`%LOCALAPPDATA%\mano`, `%APPDATA%\mano`, caches, saves, config, registry, and NVIDIA profile) stays **100% untouched**.
+
+### Local Dev Isolation (`mano-dev`)
+- Installs to `%LOCALAPPDATA%\mano-dev`, stores all data/cache/logs/configs/WebView2 under `%APPDATA%\mano-dev`, uses `Software\ManoDev` registry keys, `mano-dev` NVIDIA profile, `mano-launcher-dev.exe` + `launcherdosmano-dev.exe` binaries, and disables main-channel auto-update/rollback so `dev` can never overwrite or share state with main `v1.5.5`.
+
+### DXIL Shader Translator GPU Optimizations (`crates/larp-shader`)
+- **Vectorized 8B/16B Raw Buffer Alignment Promotion (`opt.rs`, `lower.rs`):** Upgrades `constants_row()` and provably 8-/16-byte-aligned multi-component `rawBufferLoad`/`rawBufferStore` instructions from `align = 4` to `align = 8` / `16` (unwrapping `UMin` bounds clamps and `Mul` stride factors) → **lets the NVIDIA driver emit native 64-bit/128-bit `LDG.E.64` / `LDG.E.128` (`STG.E.64` / `STG.E.128`) memory loads/stores instead of split 32-bit transactions across MS, PS, and CS passes**.
+- **Loop-Invariant Read-Only Raw SRV Load Hoisting (`opt.rs`):** Hoists loop-invariant `rawBufferLoad` calls on read-only SRV handles out of loop headers in buffer-store-free shaders → **eliminates repeated redundant global memory loads inside pixel, mesh, and compute loops**.
+- **Non-Aliasing Store Filtering in `coalesce_raw_reads()` (`opt.rs`):** Stops flushing consecutive raw SRV read coalescing on LDS/private `Op::Store` and `dx.op.textureStore.*` (which cannot alias raw buffers in DXIL) → **merges more adjacent scalar reads into single wide vector loads**.
+- **Single-Load 2-Byte-Aligned `buffer_load_ushort` / `sshort` (`lower.rs`):** Detects provably even byte offsets at lowering time and emits a single `rawBufferLoad` instead of two straddling loads + branchless select → **halves memory load count for 16-bit mesh index/attribute fetches**.
+- **Mesh Shader `emit_indices()` & `mesh_pre_cull()` Elision (`lower.rs`, `meshcounts.rs`):** Under `MeshExact::Live`, clamps vertex counts to `max_vertices.min(threads)` to eliminate 3 redundant per-corner bounds checks per primitive, and skips the initial `pass == 0` pre-cull `emitIndices` pass when CFG analysis proves every path unconditionally exports primitives → **fewer VALU instructions and fewer wasted `emitIndices` ops across the ~14.3 ms/frame mesh-shader workload**.
+
 ## 1.5.5 - Merged InlineCopy Batch, Async-Compute Unblock & Parallel Texture Drain/Due Batching
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.

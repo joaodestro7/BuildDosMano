@@ -1098,7 +1098,7 @@ struct LiveStore {
 }
 
 /// Resolves an existing `bindings.ini` (env override -> package root -> exe dir ->
-/// `%LOCALAPPDATA%\larp`), or picks where to auto-create one when none exists.
+/// `%LOCALAPPDATA%\mano-dev`), or picks where to auto-create one when none exists.
 fn resolve_bindings_path(
     env_path: Option<PathBuf>,
     exe_dir: Option<&Path>,
@@ -1122,7 +1122,7 @@ fn resolve_bindings_path(
         candidates.push(dir.join("bindings.ini"));
     }
     if let Some(lad) = local_app_data {
-        candidates.push(lad.join("larp").join("bindings.ini"));
+        candidates.push(lad.join("mano-dev").join("bindings.ini"));
     }
     for cand in &candidates {
         if cand.is_file() {
@@ -1130,7 +1130,7 @@ fn resolve_bindings_path(
         }
     }
     // None exist yet: prefer package root if `vodka.exe` lives in `bin\` beside
-    // `options.ini` or `series-x.cmd`, else beside `vodka.exe`, else `%LOCALAPPDATA%\larp`.
+    // `options.ini` or `series-x.cmd`, else beside `vodka.exe`, else `%LOCALAPPDATA%\mano-dev`.
     if let Some(root) = parent_root
         && (root.join("options.ini").is_file() || root.join("series-x.cmd").is_file())
     {
@@ -1140,7 +1140,7 @@ fn resolve_bindings_path(
         return (dir.join("bindings.ini"), false);
     }
     if let Some(lad) = local_app_data {
-        return (lad.join("larp").join("bindings.ini"), false);
+        return (lad.join("mano-dev").join("bindings.ini"), false);
     }
     (PathBuf::from("bindings.ini"), false)
 }
@@ -1190,7 +1190,7 @@ fn store() -> Option<&'static LiveStore> {
                 // without a pre-copied bindings.ini.
                 if let Err(e) = save_atomic(&path, DEFAULT_BINDINGS_INI) {
                     if let Some(base) = fallback_base() {
-                        let fallback = base.join("larp").join("bindings.ini");
+                        let fallback = base.join("mano-dev").join("bindings.ini");
                         if save_atomic(&fallback, DEFAULT_BINDINGS_INI).is_ok() {
                             path = fallback;
                             tracing::info!(file = %path.display(), "mouse and keyboard: created default bindings.ini");

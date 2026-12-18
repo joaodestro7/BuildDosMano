@@ -76,14 +76,24 @@ impl Lower<'_> {
                 let c = self.cur;
                 self.s.op(c, "setMeshOutputCounts", Attr::NoUnwind, void, 168, &[v, p]);
                 self.mesh_counted(c);
-                self.mesh_pre_cull(mesh, p, false);
+                self.mesh_pre_cull(mesh, p, false, plan.block, false);
             } else if self.mesh_mode.counts() {
                 self.mesh_fallback_group();
             }
             return Ok(());
         };
         let c = self.cur;
-        let (mv, mp) = (self.s.m.i32(mesh.max_vertices), self.s.m.i32(mesh.max_primitives));
+        // In live exact mode, clamp `v` to `max_vertices.min(threads)` because
+        // lane `n` writes vertex `n` alone and `emit_indices` culls any corner
+        // past that bound; this also makes `mesh_check_primitive`'s `i >= v`
+        // check strictly subsume the per-corner `i >= written` check.
+        let max_v = if self.mesh_mode == MeshExact::Live {
+            mesh.max_vertices
+                .min(self.s.threads.map_or(u32::MAX, |t| t[0]))
+        } else {
+            mesh.max_vertices
+        };
+        let (mv, mp) = (self.s.m.i32(max_v), self.s.m.i32(mesh.max_primitives));
         let v_in = self.s.m.cmp(c, pred::IULT, vr, mv);
         let v = self.s.m.select(c, v_in, vr, mv);
         let p_in = self.s.m.cmp(c, pred::IULT, pr, mp);
@@ -95,7 +105,7 @@ impl Lower<'_> {
                 self.s.op(c, "setMeshOutputCounts", Attr::NoUnwind, void, 168, &[v, p]);
                 self.mesh_counted(c);
                 // the culls of the primitives below the count, before any lane exports its own
-                self.mesh_pre_cull(mesh, p, true);
+                self.mesh_pre_cull(mesh, p, true, plan.block, false);
             }
             MeshExact::Report | MeshExact::Verify => {
                 let verify = self.mesh_mode == MeshExact::Verify;

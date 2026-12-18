@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "launcherdosmano"
+name = "launcherdosmano-dev"
 path = "src/main.rs"
 
 [dependencies]

@@ -759,6 +759,9 @@ impl Module {
         if passes & (LOADS | DEAD) == (LOADS | DEAD) {
             self.narrow_raw_loads();
         }
+        if passes & (WIDE | INT_RANGE) != 0 {
+            self.upgrade_raw_alignments();
+        }
         if passes & DEAD != 0 {
             self.drop_dead();
             self.dedup_barriers();
@@ -2076,7 +2079,10 @@ impl Module {
             }),
             Some(&Op::Bin(Bin::Add | Bin::Sub | Bin::Or | Bin::Xor, a, b))
             | Some(&Op::Select(_, a, b)) => aligned(a) && aligned(b),
-            Some(&Op::Bin(Bin::And, a, b)) => aligned(a) || aligned(b),
+            Some(&Op::Bin(Bin::And | Bin::Mul, a, b)) => aligned(a) || aligned(b),
+            Some(op @ Op::Call(..)) => self
+                .umin_limit(op)
+                .is_some_and(|(x, limit)| limit.trailing_zeros() >= count && aligned(x)),
             _ => false,
         }
     }
@@ -4226,10 +4232,22 @@ impl Module {
                         }
                     }
                 } else if self.class(&effects, i) == Effect::Writes {
-                    // Even an SRV may alias a writable view. Stop at writes
-                    // and barriers without needing an alias analysis.
-                    self.widen_raw_reads(&mut pending, &mut lanes);
-                    width = 0;
+                    // LDS/private `Op::Store` and `dx.op.textureStore.*` cannot alias raw buffers.
+                    let aliases_raw = match &self.insts[i as usize].op {
+                        Op::Store(..) => false,
+                        Op::Call(f, _)
+                            if self.funcs[*f as usize]
+                                .name
+                                .starts_with("dx.op.textureStore.") =>
+                        {
+                            false
+                        }
+                        _ => true,
+                    };
+                    if aliases_raw {
+                        self.widen_raw_reads(&mut pending, &mut lanes);
+                        width = 0;
+                    }
                 }
             }
             self.widen_raw_reads(&mut pending, &mut lanes);
@@ -6234,6 +6252,63 @@ impl Module {
         }
     }
 
+    /// Upgrades `dx.op.rawBufferLoad.{i32,f32}` and `dx.op.rawBufferStore.{i32,f32}`
+    /// alignment immediates from `4` to `8`/`16` when the byte offset (relative to
+    /// D3D12's 16-byte-aligned raw buffer base) is provably 8- or 16-byte aligned.
+    /// Runs after widening/narrowing passes so it sees final component masks without
+    /// breaking coalescers that require matching or `4`-byte alignment.
+    fn upgrade_raw_alignments(&mut self) {
+        let mut updates: Vec<(u32, usize, u32)> = Vec::new();
+        for blk in &self.blocks {
+            for &id in &blk.body {
+                let Op::Call(f, ref args) = self.insts[id as usize].op else {
+                    continue;
+                };
+                let name = self.funcs[f as usize].name.as_str();
+                let (mask_idx, align_idx) = match name {
+                    "dx.op.rawBufferLoad.i32" | "dx.op.rawBufferLoad.f32" if args.len() == 6 => {
+                        (4, 5)
+                    }
+                    "dx.op.rawBufferStore.i32" | "dx.op.rawBufferStore.f32" if args.len() == 10 => {
+                        (8, 9)
+                    }
+                    _ => continue,
+                };
+                let byte_offset = args[2];
+                let elem_off = args[3];
+                if !self.undef_value(elem_off) || self.undef_value(byte_offset) {
+                    continue;
+                }
+                let Some((8, mask_bits)) = self.int_k(args[mask_idx]) else {
+                    continue;
+                };
+                if !matches!(mask_bits, 3 | 7 | 15) {
+                    continue;
+                }
+                let Some((32, cur_align)) = self.int_k(args[align_idx]) else {
+                    continue;
+                };
+                if cur_align < 4 || cur_align >= 16 {
+                    continue;
+                }
+                let new_align = if mask_bits == 15 && self.low_bits_zero(byte_offset, 4, 6) {
+                    16
+                } else if cur_align < 8 && self.low_bits_zero(byte_offset, 3, 6) {
+                    8
+                } else {
+                    continue;
+                };
+                updates.push((id, align_idx, new_align));
+            }
+        }
+        for (id, align_idx, new_align) in updates {
+            let align_v = self.i32(new_align);
+            if let Op::Call(_, ref mut args) = self.insts[id as usize].op {
+                args[align_idx] = align_v;
+            }
+        }
+    }
+
     fn dominates(idom: &[usize], a: usize, mut b: usize) -> bool {
         loop {
             if b == a {
@@ -6324,6 +6399,7 @@ impl Module {
         }
         let tree = self.dominator_tree();
         let effects = self.effects();
+        let immutable_reads = !self.stores_to_buffers();
         let mut headers: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
         for &h in &tree.order {
             for &p in &tree.preds[h] {
@@ -6392,7 +6468,11 @@ impl Module {
                     let body = std::mem::take(&mut self.blocks[b].body);
                     let mut keep = Vec::with_capacity(body.len());
                     for id in body {
-                        if self.is_hoistable_pure(&effects, id, in_header)
+                        let hoistable_read = in_header
+                            && immutable_reads
+                            && self.class(&effects, id) == Effect::Reads
+                            && self.raw_srv_load(id).is_some();
+                        if (self.is_hoistable_pure(&effects, id, in_header) || hoistable_read)
                             && self.operands_outside_loop(
                                 &def_block,
                                 &in_loop,
@@ -8387,14 +8467,14 @@ mod tests {
     use super::*;
     use crate::emit::shader::Shader;
 
-    fn instruction(m: &Module, v: V) -> &Op {
+    pub(super) fn instruction(m: &Module, v: V) -> &Op {
         let V::Inst(i) = v else {
             panic!("expected an instruction")
         };
         &m.insts[i as usize].op
     }
 
-    fn calls(m: &Module, b: usize, name: &str) -> Vec<V> {
+    pub(super) fn calls(m: &Module, b: usize, name: &str) -> Vec<V> {
         m.blocks[b]
             .body
             .iter()
@@ -9150,7 +9230,7 @@ mod tests {
         assert!(matches!(instruction(&m, rejected), Op::Bin(Bin::And, ..)));
     }
 
-    fn raw(s: &mut Shader, b: usize, handle: V, address: V, float: bool) -> V {
+    pub(super) fn raw(s: &mut Shader, b: usize, handle: V, address: V, float: bool) -> V {
         let unused = s.m.undef(s.t.i32);
         let one = s.m.i8(1);
         let four = s.m.i32(4);
@@ -9506,9 +9586,21 @@ mod tests {
             let handle = s.heap_handle(b, index, false, false, (11 | 0x1000, 0));
             let first = raw(&mut s, b, handle, index, true);
             s.m.extract(b, first, 0);
+            let h_uav = s.root_uav_handle(4);
+            let undef = s.m.undef(s.t.i32);
+            let m1 = s.m.i8(1);
             let ptr = s.m.global("may_alias", s.t.i32, 3);
             match hazard {
-                0 => s.m.store(b, ptr, four),
+                0 => {
+                    s.op(
+                        b,
+                        "rawBufferStore.i32",
+                        Attr::NoUnwind,
+                        s.t.void,
+                        140,
+                        &[h_uav, index, undef, four, undef, undef, undef, m1, four],
+                    );
+                }
                 1 => {
                     s.m.atomic(b, super::super::Rmw::Add, ptr, four);
                 }
@@ -13705,5 +13797,204 @@ mod pr3145_tests {
 
         assert!(s.m.userdata_row(cb0));
         assert!(s.m.userdata_row(cb5));
+    }
+
+    #[test]
+    fn hoist_loop_invariant_readonly_raw_buffer_load_requires_header_and_no_buffer_stores() {
+        use super::tests::{calls, raw};
+        use crate::emit::shader::Shader;
+        for (with_store, in_header, use_uav, expect_hoisted) in [
+            (false, true, false, true),
+            (true, true, false, false),
+            (false, false, false, false),
+            (false, true, true, false),
+        ] {
+            let mut s = Shader::new(false);
+            let pre = s.entry;
+            let hdr = s.m.new_block();
+            let guard = s.m.new_block();
+            let latch = s.m.new_block();
+            let exit = s.m.new_block();
+
+            let ptr = s.m.global("in_i", s.t.i32, 3);
+            let idx = s.m.load(pre, ptr);
+            let zero = s.m.i32(0);
+            let one = s.m.i32(1);
+            let limit = s.m.i32(4);
+            let undef = s.m.undef(s.t.i32);
+            let m1 = s.m.i8(1);
+            let k4 = s.m.i32(4);
+            let h = if use_uav {
+                s.root_uav_handle(3)
+            } else {
+                s.root_srv_handle(3)
+            };
+            s.m.terminate(pre, Term::Br(hdr));
+
+            let iv = s.m.phi(hdr, s.t.i32);
+            let load_blk = if in_header { hdr } else { guard };
+            let loaded = raw(&mut s, load_blk, h, idx, true);
+            let val = s.m.extract(load_blk, loaded, 0);
+            let val_i = s.m.cast(load_blk, Cast::Bitcast, val, s.t.i32);
+            s.m.store(load_blk, ptr, val_i);
+            if with_store {
+                let uav = s.root_uav_handle(4);
+                s.op(
+                    hdr,
+                    "rawBufferStore.i32",
+                    Attr::NoUnwind,
+                    s.t.void,
+                    140,
+                    &[uav, iv, undef, one, undef, undef, undef, m1, k4],
+                );
+            }
+            let next_iv = s.m.bin(hdr, Bin::Add, iv, one);
+            let take_guard = s.m.cmp(hdr, pred::NE, iv, zero);
+            s.m.terminate(hdr, Term::CondBr(take_guard, guard, latch));
+            s.m.terminate(guard, Term::Br(latch));
+            let cont = s.m.cmp(latch, pred::IULT, next_iv, limit);
+            s.m.set_phi(iv, vec![(zero, pre), (next_iv, latch)]);
+            s.m.terminate(latch, Term::CondBr(cont, hdr, exit));
+            s.m.terminate(exit, Term::Ret);
+
+            s.m.optimise(REUSE);
+
+            let name = "dx.op.rawBufferLoad.f32";
+            let pre_loads = calls(&s.m, pre, name);
+            let blk_loads = calls(&s.m, load_blk, name);
+            if expect_hoisted {
+                assert_eq!(pre_loads, [loaded], "expected readonly raw load hoisted to preheader");
+                assert!(blk_loads.is_empty());
+            } else {
+                assert!(
+                    pre_loads.is_empty(),
+                    "must not hoist (with_store={with_store}, in_header={in_header}, use_uav={use_uav})"
+                );
+                assert_eq!(blk_loads, [loaded]);
+            }
+        }
+    }
+
+    #[test]
+    fn upgrade_raw_alignments_promotes_only_provably_aligned_wide_raw_accesses() {
+        use crate::emit::shader::Shader;
+        let mut s = Shader::new(false);
+        let b = s.entry;
+        let h_srv0 = s.root_srv_handle(3);
+        let h_srv1 = s.root_srv_handle(4);
+        let h_srv2 = s.root_srv_handle(5);
+        let h_srv3 = s.root_srv_handle(6);
+        let h_srv4 = s.root_srv_handle(7);
+        let h_srv5 = s.root_srv_handle(8);
+        let h_srv6 = s.root_srv_handle(9);
+        let h_uav0 = s.root_uav_handle(4);
+        let h_uav1 = s.root_uav_handle(5);
+        let h_uav2 = s.root_uav_handle(6);
+        let ptr = s.m.global("in_i", s.t.i32, 3);
+        let x = s.m.load(b, ptr);
+        let undef = s.m.undef(s.t.i32);
+        let k0 = s.m.i32(0);
+        let k4 = s.m.i32(4);
+        let k8 = s.m.i32(8);
+        let k16 = s.m.i32(16);
+        let m1 = s.m.i8(1);
+        let m3 = s.m.i8(3);
+        let m7 = s.m.i8(7);
+        let m15 = s.m.i8(15);
+        let res_i32 = s.m.ty(TypeDef::Struct(
+            Some("dx.types.ResRet.i32".into()),
+            vec![s.t.i32; 5],
+        ));
+
+        let base16 = s.m.bin(b, Bin::Shl, x, k4);
+        let off_8 = s.m.bin(b, Bin::Add, base16, k8);
+        let off_16 = s.m.bin(b, Bin::Add, base16, k16);
+        let off_4 = s.m.bin(b, Bin::Add, base16, k4);
+
+        let l_16 = s.op(b, "rawBufferLoad.f32", Attr::ReadOnly, s.t.res_ret, 139, &[h_srv0, base16, undef, m15, k4]);
+        let l_m3_8 = s.op(b, "rawBufferLoad.i32", Attr::ReadOnly, res_i32, 139, &[h_srv1, off_8, undef, m3, k4]);
+        let l_m7_8 = s.op(b, "rawBufferLoad.i32", Attr::ReadOnly, res_i32, 139, &[h_srv2, off_16, undef, m7, k4]);
+        let l_m15_8 = s.op(b, "rawBufferLoad.i32", Attr::ReadOnly, res_i32, 139, &[h_srv3, off_8, undef, m15, k4]);
+        let l_unaligned = s.op(b, "rawBufferLoad.i32", Attr::ReadOnly, res_i32, 139, &[h_srv4, off_4, undef, m15, k4]);
+        let l_scalar = s.op(b, "rawBufferLoad.i32", Attr::ReadOnly, res_i32, 139, &[h_srv5, base16, undef, m1, k4]);
+        let l_structured = s.op(b, "rawBufferLoad.i32", Attr::ReadOnly, res_i32, 139, &[h_srv6, base16, k0, m15, k4]);
+
+        let st_16 = s.op(b, "rawBufferStore.i32", Attr::NoUnwind, s.t.void, 140, &[h_uav0, base16, undef, x, x, x, x, m15, k4]);
+        let st_8 = s.op(b, "rawBufferStore.i32", Attr::NoUnwind, s.t.void, 140, &[h_uav1, off_8, undef, x, x, undef, undef, m3, k4]);
+        let st_4 = s.op(b, "rawBufferStore.i32", Attr::NoUnwind, s.t.void, 140, &[h_uav2, off_4, undef, x, x, undef, undef, m3, k4]);
+        s.m.terminate(b, Term::Ret);
+
+        s.m.optimise(WIDE);
+
+        let align_of = |v: V, name: &str, idx: usize| {
+            let args = s.m.call_args(v, name).unwrap();
+            s.m.int_k(args[idx])
+        };
+        assert_eq!(align_of(l_16, "dx.op.rawBufferLoad.f32", 5), Some((32, 16)));
+        assert_eq!(align_of(l_m3_8, "dx.op.rawBufferLoad.i32", 5), Some((32, 8)));
+        assert_eq!(align_of(l_m7_8, "dx.op.rawBufferLoad.i32", 5), Some((32, 8)));
+        assert_eq!(align_of(l_m15_8, "dx.op.rawBufferLoad.i32", 5), Some((32, 8)));
+        assert_eq!(align_of(l_unaligned, "dx.op.rawBufferLoad.i32", 5), Some((32, 4)));
+        assert_eq!(align_of(l_scalar, "dx.op.rawBufferLoad.i32", 5), Some((32, 4)));
+        assert_eq!(align_of(l_structured, "dx.op.rawBufferLoad.i32", 5), Some((32, 4)));
+        assert_eq!(align_of(st_16, "dx.op.rawBufferStore.i32", 9), Some((32, 16)));
+        assert_eq!(align_of(st_8, "dx.op.rawBufferStore.i32", 9), Some((32, 8)));
+        assert_eq!(align_of(st_4, "dx.op.rawBufferStore.i32", 9), Some((32, 4)));
+    }
+
+    #[test]
+    fn coalesce_raw_reads_skips_non_aliasing_stores_but_flushes_on_buffer_store() {
+        use super::tests::{calls, instruction, raw};
+        use crate::emit::shader::Shader;
+        let mut s = Shader::new(false);
+        let b = s.entry;
+        let h_srv = s.root_srv_handle(3);
+        let h_uav = s.root_uav_handle(4);
+        let ptr = s.m.global("lds_i", s.t.i32, 3);
+        let raw_i = s.m.load(b, ptr);
+        let mask_addr = s.m.i32(252);
+        let base = s.m.bin(b, Bin::And, raw_i, mask_addr);
+        let k4 = s.m.i32(4);
+        let k8 = s.m.i32(8);
+        let k12 = s.m.i32(12);
+        let m1 = s.m.i8(1);
+        let undef = s.m.undef(s.t.i32);
+        let a4 = s.m.bin(b, Bin::Add, base, k4);
+        let a8 = s.m.bin(b, Bin::Add, base, k8);
+        let a12 = s.m.bin(b, Bin::Add, base, k12);
+
+        let r0 = raw(&mut s, b, h_srv, base, true);
+        let v0 = s.m.extract(b, r0, 0);
+        // Non-aliasing LDS/private store and texture store must not break coalescing.
+        s.m.store(b, ptr, raw_i);
+        s.op(b, "textureStore.f32", Attr::NoUnwind, s.t.void, 67, &[h_uav]);
+        let r1 = raw(&mut s, b, h_srv, a4, true);
+        let v1 = s.m.extract(b, r1, 0);
+
+        let r2 = raw(&mut s, b, h_srv, a8, true);
+        let v2 = s.m.extract(b, r2, 0);
+        // Raw buffer store may alias SRV and must flush pending reads.
+        s.op(b, "rawBufferStore.i32", Attr::NoUnwind, s.t.void, 140, &[h_uav, base, undef, raw_i, undef, undef, undef, m1, k4]);
+        let r3 = raw(&mut s, b, h_srv, a12, true);
+        let v3 = s.m.extract(b, r3, 0);
+
+        let out_ptr = s.m.global("out_f", s.t.f32, 3);
+        s.m.store(b, out_ptr, v0);
+        s.m.store(b, out_ptr, v1);
+        s.m.store(b, out_ptr, v2);
+        s.m.store(b, out_ptr, v3);
+        s.m.terminate(b, Term::Ret);
+
+        s.m.coalesce_raw_reads();
+
+        let loads = calls(&s.m, b, "dx.op.rawBufferLoad.f32");
+        assert_eq!(loads, [r0, r3], "r0+r1+r2 should coalesce across Op::Store/textureStore, r3 must stay split across rawBufferStore");
+        let r0_args = s.m.call_args(r0, "dx.op.rawBufferLoad.f32").unwrap();
+        assert_eq!(s.m.int_k(r0_args[4]), Some((8, 7)));
+        assert!(matches!(instruction(&s.m, v1), Op::Extract(r, 1) if *r == r0));
+        assert!(matches!(instruction(&s.m, v2), Op::Extract(r, 2) if *r == r0));
+        let r3_args = s.m.call_args(r3, "dx.op.rawBufferLoad.f32").unwrap();
+        assert_eq!(s.m.int_k(r3_args[4]), Some((8, 1)));
+        assert!(matches!(instruction(&s.m, v3), Op::Extract(r, 0) if *r == r3));
     }
 }

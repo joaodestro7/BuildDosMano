@@ -47,7 +47,7 @@ impl Source {
         }
     }
 }
-pub const ASSET_NAME: &str = "mano-win64.zip";
+pub const ASSET_NAME: &str = "mano-dev-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -248,7 +248,7 @@ fn http_client(timeout: Duration) -> Result<Client> {
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
-        .user_agent(format!("Mano-Launcher/{CURRENT_VERSION}"))
+        .user_agent(format!("Mano-Dev-Launcher/{CURRENT_VERSION}"))
         .build()
         .context("Creating HTTP client for updater")
 }
@@ -278,13 +278,24 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// The latest release, from GitHub.
+/// Dev builds never auto-update from main Build dos Mano releases.
 pub fn check() -> Result<UpdateInfo> {
-    check_source(Source::GitHub).map_err(|github| {
-        anyhow!("Could not check for updates. GitHub: {github:#}")
+    Ok(UpdateInfo {
+        current_version: CURRENT_VERSION.to_owned(),
+        latest_version: CURRENT_VERSION.to_owned(),
+        update_available: false,
+        release_name: format!("Build dos Mano Dev v{CURRENT_VERSION}"),
+        release_url: Source::GitHub.page(),
+        notes: "Auto-update is disabled in Build dos Mano Dev builds.".to_owned(),
+        asset_url: None,
+        asset_size: None,
+        checksums_url: None,
+        source: Source::GitHub.name().to_owned(),
     })
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
 fn check_source(source: Source) -> Result<UpdateInfo> {
     history::release(source, None)
 }
@@ -310,7 +321,7 @@ fn download_verified_zip(
     let asset_url = info
         .asset_url
         .as_deref()
-        .context("Release is missing mano-win64.zip")?;
+        .context("Release is missing mano-dev-win64.zip")?;
     ensure!(
         allowed_update_url(asset_url),
         "Refusing download from an unknown host"
@@ -348,14 +359,14 @@ fn download_verified_zip(
     emit_progress(
         app,
         "downloading",
-        format!("Downloading Build dos Mano v{}…", info.latest_version),
+        format!("Downloading Build dos Mano Dev v{}…", info.latest_version),
         0,
         info.asset_size,
     );
     let mut response = client
         .get(asset_url)
         .send()
-        .context("Downloading mano-win64.zip")?;
+        .context("Downloading mano-dev-win64.zip")?;
     ensure!(
         response.status().is_success(),
         "Update download returned HTTP {}",
@@ -393,7 +404,7 @@ fn download_verified_zip(
             emit_progress(
                 app,
                 "downloading",
-                format!("Downloading Build dos Mano v{}…", info.latest_version),
+                format!("Downloading Build dos Mano Dev v{}…", info.latest_version),
                 downloaded,
                 total,
             );
@@ -443,7 +454,7 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     let second = iter.next();
     match (first, second) {
         (
-            "launcherdosmano.exe" | "larp.exe" | "mano-launcher.exe" | "LICENSE" | "README.md"
+            "launcherdosmano-dev.exe" | "mano-launcher-dev.exe" | "LICENSE" | "README.md"
             | "CHANGELOG.md",
             None,
         ) => Some(clean),
@@ -499,7 +510,7 @@ impl CloseGate {
 
     fn begin_install(&self) -> Result<std::sync::MutexGuard<'_, bool>> {
         let closing = self.0.try_lock().map_err(|_| anyhow!("Another update is in progress"))?;
-        ensure!(!*closing, "Build dos Mano is closing");
+        ensure!(!*closing, "Build dos Mano Dev is closing");
         Ok(closing)
     }
 }
@@ -517,7 +528,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         None => check()?,
     };
     if version.is_none() && !info.update_available {
-        bail!("Build dos Mano v{} is already up to date", info.current_version);
+        bail!("Build dos Mano Dev v{} is already up to date", info.current_version);
     }
 
     let current_exe = std::env::current_exe().context("Locating current launcher executable")?;
@@ -528,12 +539,12 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
             .parent()
             .map(Path::to_owned)
             .or_else(|| current_exe.parent().map(Path::to_owned))
-            .context("Could not determine Build dos Mano install directory")?
+            .context("Could not determine Build dos Mano Dev install directory")?
     } else {
         current_exe
             .parent()
             .map(Path::to_owned)
-            .context("Could not determine Build dos Mano install directory")?
+            .context("Could not determine Build dos Mano Dev install directory")?
     };
 
     let client = http_client(Duration::from_secs(300))?;
@@ -548,7 +559,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
     emit_progress(
         app,
         "installing",
-        format!("Installing Build dos Mano v{}…", info.latest_version),
+        format!("Installing Build dos Mano Dev v{}…", info.latest_version),
         0,
         None,
     );
@@ -560,7 +571,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         emit_progress(
             app,
             "restarting",
-            format!("Installed v{} - restarting Build dos Mano...", info.latest_version),
+            format!("Installed v{} - restarting Build dos Mano Dev...", info.latest_version),
             0,
             None,
         );
@@ -590,7 +601,7 @@ mod tests {
     #[test]
     fn cleanup_leaves_unrelated_backups_and_runners_untouched() {
         let folder = tempfile::tempdir().unwrap();
-        let old = folder.path().join("mano-launcher.exe.old");
+        let old = folder.path().join("mano-launcher-dev.exe.old");
         let runner = b"MZ...MANO-BUILD-ID:123456789abc-20261212000000;";
         for data in [b"manual backup".as_slice(), runner.as_slice()] {
             fs::write(&old, data).unwrap();
@@ -636,15 +647,15 @@ mod tests {
     #[test]
     fn release_allowlist_excludes_win32_aliases() {
         for path in [
-            "launcherdosmano.exe.",
-            "mano-launcher.exe ",
+            "launcherdosmano-dev.exe.",
+            "mano-launcher-dev.exe ",
             "scripts/get-runtimes.ps1:stream",
             "scripts./get-runtimes.ps1",
             "scripts/get-runtimes.ps1.",
             "scripts/NUL",
             "licenses/CONOUT$",
             "scripts/COM1.txt",
-            "scripts/.. /launcherdosmano.exe",
+            "scripts/.. /launcherdosmano-dev.exe",
             "shader-replace/0123456789abcdef.pixel.dxil ",
             "shader-replace/LPT9.dxil",
             "shader-replace/0123456789abcdef.pixel.dxil::$DATA",
@@ -723,11 +734,11 @@ mod tests {
     #[test]
     fn parses_sha256sums_lines() {
         let hash = "6d8e088e9e26c112fccf49f4655b974637f537947412da59fe8942ec71a720ae";
-        let text = format!("# release sums\n{hash}  mano-win64.zip\n");
+        let text = format!("# release sums\n{hash}  mano-dev-win64.zip\n");
         assert_eq!(parse_checksum(&text, ASSET_NAME).as_deref(), Some(hash));
-        let star = format!("{} *dist/mano-win64.zip\n", hash.to_uppercase());
+        let star = format!("{} *dist/mano-dev-win64.zip\n", hash.to_uppercase());
         assert_eq!(parse_checksum(&star, ASSET_NAME).as_deref(), Some(hash));
-        assert_eq!(parse_checksum("badhash  mano-win64.zip", ASSET_NAME), None);
+        assert_eq!(parse_checksum("badhash  mano-dev-win64.zip", ASSET_NAME), None);
     }
 
     #[test]
@@ -739,7 +750,7 @@ mod tests {
             (Some("new"), None),
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let exe = dir.path().join("launcherdosmano.exe");
+            let exe = dir.path().join("launcherdosmano-dev.exe");
             let readme = dir.path().join("README.md");
             fs::write(&exe, b"installed").unwrap();
             fs::write(&readme, b"original").unwrap();
@@ -749,11 +760,11 @@ mod tests {
             writer.start_file("README.md", options).unwrap();
             writer.write_all(b"update").unwrap();
             if let Some(bytes) = launcher {
-                writer.start_file("mano-launcher.exe", options).unwrap();
+                writer.start_file("mano-launcher-dev.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
             if let Some(bytes) = core {
-                writer.start_file("launcherdosmano.exe", options).unwrap();
+                writer.start_file("launcherdosmano-dev.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
             assert!(apply_archive(writer.finish().unwrap(), dir.path()).is_err());
@@ -765,14 +776,14 @@ mod tests {
     #[test]
     fn corrupt_late_zip_member_leaves_the_installed_release_untouched() {
         let dir = tempfile::tempdir().unwrap();
-        let core = dir.path().join("launcherdosmano.exe");
+        let core = dir.path().join("launcherdosmano-dev.exe");
         fs::write(&core, b"installed").unwrap();
         let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         for name in [
-            "launcherdosmano.exe",
-            "mano-launcher.exe",
+            "launcherdosmano-dev.exe",
+            "mano-launcher-dev.exe",
             "scripts/get-runtimes.ps1",
         ] {
             writer.start_file(name, options).unwrap();
@@ -790,14 +801,16 @@ mod tests {
     }
 
     #[test]
-    fn legacy_core_archive_still_installs() {
+    fn main_and_legacy_executables_are_rejected() {
+        for exe in ["larp.exe", "launcherdosmano.exe", "mano-launcher.exe"] {
+            assert!(allowed_release_entry(exe).is_none(), "{exe} must be rejected");
+        }
         let dir = tempfile::tempdir().unwrap();
         let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         writer.start_file("larp.exe", SimpleFileOptions::default()).unwrap();
         writer.write_all(b"legacy").unwrap();
-        let (launcher, migrated) = apply_archive(writer.finish().unwrap(), dir.path()).unwrap();
-        assert!(launcher.is_none() && !migrated);
-        assert_eq!(fs::read(dir.path().join("larp.exe")).unwrap(), b"legacy");
+        assert!(apply_archive(writer.finish().unwrap(), dir.path()).is_err());
+        assert!(!dir.path().join("larp.exe").exists());
     }
 
     #[test]
@@ -820,9 +833,9 @@ mod tests {
             let f = File::create(&zip_path).unwrap();
             let mut zw = zip::ZipWriter::new(f);
             let opts = SimpleFileOptions::default();
-            zw.start_file("launcherdosmano.exe", opts).unwrap();
+            zw.start_file("launcherdosmano-dev.exe", opts).unwrap();
             zw.write_all(b"NEW-VODKA-CORE").unwrap();
-            zw.start_file("mano-launcher.exe", opts).unwrap();
+            zw.start_file("mano-launcher-dev.exe", opts).unwrap();
             zw.write_all(b"NEW-LAUNCHER").unwrap();
             zw.start_file("shader-replace/0123456789abcdef.pixel.dxil", opts)
                 .unwrap();
@@ -839,7 +852,7 @@ mod tests {
             apply_archive(File::open(&zip_path).unwrap(), dir.path()).unwrap();
         assert!(installed_vodka);
         assert_eq!(launcher.as_deref(), Some(b"NEW-LAUNCHER".as_slice()));
-        assert_eq!(fs::read(dir.path().join("launcherdosmano.exe")).unwrap(), b"NEW-VODKA-CORE");
+        assert_eq!(fs::read(dir.path().join("launcherdosmano-dev.exe")).unwrap(), b"NEW-VODKA-CORE");
         assert_eq!(
             fs::read(dir.path().join("shader-replace/0123456789abcdef.pixel.dxil")).unwrap(),
             b"SHADER"
@@ -858,16 +871,16 @@ mod tests {
     #[test]
     fn allowed_github_hosts_rejects_untrusted_urls() {
         assert!(allowed_update_url(
-            "https://github.com/joaodestro7/BuildDosMano/releases/download/v0.2.0/mano-win64.zip"
+            "https://github.com/joaodestro7/BuildDosMano/releases/download/v0.2.0/mano-dev-win64.zip"
         ));
         assert!(allowed_update_url(
-            "https://objects.githubusercontent.com/abc/mano-win64.zip"
+            "https://objects.githubusercontent.com/abc/mano-dev-win64.zip"
         ));
         assert!(!allowed_update_url("http://github.com/joaodestro7/BuildDosMano"));
         assert!(!allowed_update_url(
             "https://git.gtahub.st/attachments/0b5a598c-ceb8-453a-b96b-795148bcf850"
         ));
         assert!(!allowed_update_url("https://git.gtahub.st.evil.example/x.zip"));
-        assert!(!allowed_update_url("https://evil.example.com/mano-win64.zip"));
+        assert!(!allowed_update_url("https://evil.example.com/mano-dev-win64.zip"));
     }
 }
