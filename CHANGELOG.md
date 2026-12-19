@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.1 - DXIL Shader Translator Wave 2 GPU Optimizations (`larp-shader`, `dev` branch)
+
+**Shader & pipeline cache:** **Full shader/pipeline cache rebuild inside isolated `%APPDATA%\mano-dev\cache`** — main `v1.5.5` (`%APPDATA%\mano\cache`) stays **100% untouched**.
+
+### Expected real-world GPU gains (RTX 4080 SUPER / Ada Wave32, 100% provably lossless)
+- **Wide `.f32` & Multi-Dword Raw Store Coalescing (`opt.rs`):** Extends `coalesce_raw_stores()` to `.f32` and partial vector stores (`mask = 1 | 3 | 7`), merging contiguous stores up to 128-bit (`mask = 15`) and feeding straight into Wave 1's 8B/16B alignment promotion → **2–4× fewer `STG` store instructions (`STG.E.64` / `STG.E.128`) on CS/MS struct and geometry writes**.
+- **Cross-Type (`i32` ↔ `f32`) Raw Load Coalescing (`opt.rs`):** Merges adjacent `.i32` and `.f32` `rawBufferLoad` ops from the same buffer/offset into a single 64/96/128-bit load with zero-cost bitcasts for `.f32` lanes → **folds mixed struct loads (`float3 + uint`, `float2 + uint2`) into single `LDG.E.128` fetches**.
+- **Hoisted `addr & !3` in Dynamic SMEM Constant Loads (`lower.rs`):** Hoists `addr & !3` out of dynamic `s_buffer_load_dwordx2/x4/x8/x16` `table_constants` loops so `coalesce_raw_loads` + alignment promotion collapse 4–16 scalar loads into 1–4 `LDG.E.128` loads → **major memory-issue reduction in dynamic constant-buffer-heavy PS/MS/CS shaders**.
+- **Batched 16-Byte Row Loads for Dynamic `cbufferLoadLegacy` (`lower.rs`):** Loads only the distinct 16-byte CBV rows spanning dynamic `count >= 2` reads (`x4` → 2 rows instead of 4, `x8` → 3 instead of 8, `x16` → 5 instead of 16) with hoisted lane-select predicates → **drastically fewer `cbufferLoadLegacy` calls and select/icmp instructions**.
+- **Single-Dword Even `buffer_store_short` (`lower.rs`):** Skips the divergent straddle branch and 2 extra UAV `atomicBinOp.i32` calls whenever a 16-bit buffer store offset is provably 2-byte aligned → **halves UAV atomic traffic on aligned 16-bit writes**.
+- **Block Merge Before FMad Contraction + No Double-Negation (`opt.rs`):** Runs `merge_linear_blocks()` before `contract_non_strict_fmad()` and reuses inner values on negated floats → **more `FMUL + FADD/FSUB` → single `FFMA` contractions across blocks**.
+- **Constant-Shift `v_alignbit`/`v_alignbyte` & `v_mul_u32_u24` Fast Paths (`lower.rs`) + `simplify_integer()` `UMin` Clamp Guard (`opt.rs`):** Eliminates redundant `icmp`/`select`/`shl`/`lshr` ops and guarantees a looser outer `UMin` clamp can never overwrite a tighter inner clamp.
+
 ## 1.6.0 - Dev Branch Isolation & DXIL Shader Translator GPU Optimizations (`larp-shader`)
 
 **Shader & pipeline cache:** **Full fresh compile into isolated `%APPDATA%\mano-dev\cache`** — because this is the isolated `dev` build (`Build dos Mano Dev`), your main `v1.5.5` install (`%LOCALAPPDATA%\mano`, `%APPDATA%\mano`, caches, saves, config, registry, and NVIDIA profile) stays **100% untouched**.

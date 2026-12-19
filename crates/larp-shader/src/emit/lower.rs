@@ -9518,6 +9518,12 @@ impl<'a> Lower<'a> {
         if let Some((h, at)) = self.table_constants(src)? {
             self.note_constants(src, constant.map(|base| base.saturating_add(4 * count)));
             let mut rows: HashMap<u32, V> = HashMap::new();
+            let aligned_addr = if constant.is_none() {
+                let whole = self.s.m.i32(!3);
+                Some(self.s.m.bin(c, Bin::And, addr, whole))
+            } else {
+                None
+            };
             for k in 0..count {
                 let x = match constant {
                     Some(base) => {
@@ -9534,9 +9540,14 @@ impl<'a> Lower<'a> {
                         self.as_int(x)
                     }
                     None => {
-                        let off = self.s.m.i32(4 * k);
-                        let a = self.s.m.bin(c, Bin::Add, addr, off);
-                        self.constants_dword(h, at, a)
+                        let base = aligned_addr.unwrap();
+                        let a = if k == 0 {
+                            base
+                        } else {
+                            let off = self.s.m.i32(4 * k);
+                            self.s.m.bin(c, Bin::Add, base, off)
+                        };
+                        self.constants_dword_aligned(h, at, a)
                     }
                 };
                 self.write(inst, Reg::S(code + k as u8), x, None);
@@ -9544,6 +9555,13 @@ impl<'a> Lower<'a> {
             return Ok(());
         }
         let h = self.handle(site, src, false, (13, 0x1_0000))?;
+        if constant.is_none() && count >= 2 {
+            let vals = self.cbuffer_dwords_dynamic(h, addr, count);
+            for (k, x) in vals.into_iter().enumerate() {
+                self.write(inst, Reg::S(code + k as u8), x, None);
+            }
+            return Ok(());
+        }
         let mut rows: HashMap<u32, V> = HashMap::new();
         for k in 0..count {
             let x = match constant {
@@ -9954,6 +9972,56 @@ impl<'a> Lower<'a> {
             x = self.s.m.select(c, is, e, x);
         }
         x
+    }
+
+    /// `count` contiguous dwords starting at computed byte address `addr` of
+    /// a constant buffer, batching `cbufferLoadLegacy` to one call per 16-byte
+    /// row that the span can touch and selecting from the extracted lanes.
+    fn cbuffer_dwords_dynamic(&mut self, h: V, addr: V, count: u32) -> Vec<V> {
+        debug_assert!(count >= 2);
+        let c = self.cur;
+        let four = self.s.m.i32(4);
+        let two = self.s.m.i32(2);
+        let three = self.s.m.i32(3);
+        let row0 = self.s.m.bin(c, Bin::LShr, addr, four);
+        let comp0 = self.s.m.bin(c, Bin::LShr, addr, two);
+        let comp0 = self.s.m.bin(c, Bin::And, comp0, three);
+        let num_rows = ((count + 2) / 4) + 1;
+        let rows: Vec<[V; 4]> = (0..num_rows)
+            .map(|r| {
+                let ri = if r == 0 {
+                    row0
+                } else {
+                    let rc = self.s.m.i32(r);
+                    self.s.m.bin(c, Bin::Add, row0, rc)
+                };
+                let row = self.s.op(
+                    c,
+                    "cbufferLoadLegacy.i32",
+                    Attr::ReadOnly,
+                    self.s.t.cbuf_ret,
+                    59,
+                    &[h, ri],
+                );
+                [0, 1, 2, 3].map(|j| self.s.m.extract(c, row, j))
+            })
+            .collect();
+        let k1 = self.s.m.i32(1);
+        let k2 = self.s.m.i32(2);
+        let c1 = self.s.m.cmp(c, pred::EQ, comp0, k1);
+        let c2 = self.s.m.cmp(c, pred::EQ, comp0, k2);
+        let c3 = self.s.m.cmp(c, pred::EQ, comp0, three);
+        (0..count)
+            .map(|k| {
+                let v = |c0: u32| -> V {
+                    let pos = c0 + k;
+                    rows[(pos / 4) as usize][(pos % 4) as usize]
+                };
+                let r = self.s.m.select(c, c1, v(1), v(0));
+                let r = self.s.m.select(c, c2, v(2), r);
+                self.s.m.select(c, c3, v(3), r)
+            })
+            .collect()
     }
 
     /// `channels` channels of the element at byte `off` of raw buffer `h`,
@@ -10649,6 +10717,7 @@ impl<'a> Lower<'a> {
     /// The dword at the computed byte `a` (taken down to a dword's start,
     /// as a constant buffer's rows are read) of the constants at byte `at`
     /// of raw buffer `h` ([`Self::table_constants`]).
+    #[allow(dead_code)]
     fn constants_dword(&mut self, h: V, at: V, a: V) -> V {
         let c = self.cur;
         let whole = self.s.m.i32(!3);
@@ -13171,19 +13240,19 @@ impl<'a> Lower<'a> {
             }
             "v_mul_u32_u24" | "v_mul_i32_i24" => {
                 let (a, b) = (s(self, 0)?, s(self, 1)?);
-                let (sh, op) = (
-                    k(self, 8),
-                    if name == "v_mul_i32_i24" {
-                        Bin::AShr
-                    } else {
-                        Bin::LShr
-                    },
-                );
-                let a = self.s.m.bin(c, Bin::Shl, a, sh);
-                let a = self.s.m.bin(c, op, a, sh);
-                let b = self.s.m.bin(c, Bin::Shl, b, sh);
-                let b = self.s.m.bin(c, op, b, sh);
-                self.s.m.bin(c, Bin::Mul, a, b)
+                if name == "v_mul_u32_u24" {
+                    let mask = k(self, 0x00FF_FFFF);
+                    let a = self.s.m.bin(c, Bin::And, a, mask);
+                    let b = self.s.m.bin(c, Bin::And, b, mask);
+                    self.s.m.bin(c, Bin::Mul, a, b)
+                } else {
+                    let sh = k(self, 8);
+                    let a = self.s.m.bin(c, Bin::Shl, a, sh);
+                    let a = self.s.m.bin(c, Bin::AShr, a, sh);
+                    let b = self.s.m.bin(c, Bin::Shl, b, sh);
+                    let b = self.s.m.bin(c, Bin::AShr, b, sh);
+                    self.s.m.bin(c, Bin::Mul, a, b)
+                }
             }
             "v_bfe_u32" | "v_bfe_i32" => {
                 let (a, off, w) = (s(self, 0)?, s(self, 1)?, s(self, 2)?);
@@ -13225,23 +13294,40 @@ impl<'a> Lower<'a> {
             "v_alignbit_b32" | "v_alignbyte_b32" => {
                 // The low dword of {a, b} >> shift.
                 let (a, b, sh) = (s(self, 0)?, s(self, 1)?, s(self, 2)?);
-                let sh = if name == "v_alignbyte_b32" {
-                    let three = k(self, 3);
-                    let t = self.s.m.bin(c, Bin::And, sh, three);
-                    let k3 = k(self, 3);
-                    self.s.m.bin(c, Bin::Shl, t, k3)
+                if let Some(sv) = self.s.m.int_value(sh) {
+                    let amt = if name == "v_alignbyte_b32" {
+                        ((sv as u32) & 3) * 8
+                    } else {
+                        (sv as u32) & 31
+                    };
+                    if amt == 0 {
+                        b
+                    } else {
+                        let rsh = k(self, amt);
+                        let lsh = k(self, 32 - amt);
+                        let lo = self.s.m.bin(c, Bin::LShr, b, rsh);
+                        let hi = self.s.m.bin(c, Bin::Shl, a, lsh);
+                        self.s.m.bin(c, Bin::Or, lo, hi)
+                    }
                 } else {
-                    m31(self, sh)
-                };
-                let k32 = k(self, 32);
-                let lo = self.s.m.bin(c, Bin::LShr, b, sh);
-                let left = self.s.m.bin(c, Bin::Sub, k32, sh);
-                let left = m31(self, left);
-                let hi = self.s.m.bin(c, Bin::Shl, a, left);
-                let zero = k(self, 0);
-                let none = self.s.m.cmp(c, pred::EQ, sh, zero);
-                let hi = self.s.m.select(c, none, zero, hi);
-                self.s.m.bin(c, Bin::Or, lo, hi)
+                    let sh = if name == "v_alignbyte_b32" {
+                        let three = k(self, 3);
+                        let t = self.s.m.bin(c, Bin::And, sh, three);
+                        let k3 = k(self, 3);
+                        self.s.m.bin(c, Bin::Shl, t, k3)
+                    } else {
+                        m31(self, sh)
+                    };
+                    let k32 = k(self, 32);
+                    let lo = self.s.m.bin(c, Bin::LShr, b, sh);
+                    let left = self.s.m.bin(c, Bin::Sub, k32, sh);
+                    let left = m31(self, left);
+                    let hi = self.s.m.bin(c, Bin::Shl, a, left);
+                    let zero = k(self, 0);
+                    let none = self.s.m.cmp(c, pred::EQ, sh, zero);
+                    let hi = self.s.m.select(c, none, zero, hi);
+                    self.s.m.bin(c, Bin::Or, lo, hi)
+                }
             }
             "v_bfrev_b32" => {
                 let a = s(self, 0)?;
@@ -15235,6 +15321,13 @@ impl<'a> Lower<'a> {
                 Some((h, _)) => h,
                 None => self.handle(site, src, false, (13, 0x1_0000))?,
             };
+            if placed.is_none() && count >= 2 {
+                let vals = self.cbuffer_dwords_dynamic(h, byte, count);
+                for (k, x) in vals.into_iter().enumerate() {
+                    self.write(inst, Reg::V(reg + k as u8), x, guard);
+                }
+                return Ok(());
+            }
             let aligned_byte = if placed.is_some() {
                 let whole = self.s.m.i32(!3);
                 self.s.m.bin(c, Bin::And, byte, whole)
@@ -15342,9 +15435,6 @@ impl<'a> Lower<'a> {
                 self.write(inst, Reg::V(reg), x, guard);
                 return Ok(());
             }
-            let four = self.s.m.i32(4);
-            let next = self.s.m.bin(c, Bin::Add, aligned, four);
-            let straddles = self.s.m.cmp(c, pred::EQ, within, k3);
             let d = data.as_ref().ok_or("buffer store data")?;
             let v = self.vgprs(inst, d, 1)?[0];
             let v = self.s.m.bin(c, Bin::And, v, ones);
@@ -15352,8 +15442,6 @@ impl<'a> Lower<'a> {
             let clear = self.s.m.bin(c, Bin::Shl, ones, shift);
             let keep = self.s.m.bin(c, Bin::Xor, clear, all);
             let set = self.s.m.bin(c, Bin::Shl, v, shift);
-            let keep_next = self.s.m.i32(0xffff_ff00);
-            let set_next = self.s.m.bin(c, Bin::LShr, v, k8);
             let (and, or) = (self.s.m.i32(1), self.s.m.i32(2));
             let i32t = self.s.t.i32;
             let at = self.begin_guarded(guard);
@@ -15362,7 +15450,15 @@ impl<'a> Lower<'a> {
                 self.s
                     .op(self.cur, "atomicBinOp.i32", Attr::NoUnwind, i32t, 78, &args);
             }
-            if bits == 16 {
+            // When `byte` is provably 2-byte aligned, `(byte & 3)` is only
+            // 0 or 2 (never 3), so the 16-bit store never straddles into the
+            // next dword and the guarded second pair of atomics is skipped.
+            if bits == 16 && !even {
+                let four = self.s.m.i32(4);
+                let next = self.s.m.bin(self.cur, Bin::Add, aligned, four);
+                let straddles = self.s.m.cmp(self.cur, pred::EQ, within, k3);
+                let keep_next = self.s.m.i32(0xffff_ff00);
+                let set_next = self.s.m.bin(self.cur, Bin::LShr, v, k8);
                 let second = self.begin_guarded(Some(straddles));
                 for (op, x) in [(and, keep_next), (or, set_next)] {
                     let args = [h, op, next, iu, iu, x];
@@ -17955,5 +18051,238 @@ mod lowering_opt_tests {
         assert_eq!(iuge_count(MeshExact::Off, false, 32, 32), 3);
         // Verify mode keeps `i >= written` (3), `i >= v` (3), and `flat >= p` (1).
         assert_eq!(iuge_count(MeshExact::Verify, true, 32, 32), 7);
+    }
+
+    const fn vop3(op: u16, dst: u8, src0: u16, src1: u16, src2: u16) -> [u32; 2] {
+        [
+            0xD400_0000 | (op as u32) << 16 | dst as u32,
+            (src2 as u32) << 18 | (src1 as u32) << 9 | src0 as u32,
+        ]
+    }
+
+    const fn buffer_store_short(vdata: u8, vaddr: u8, srsrc: u8, byte_off: u16, offen: bool) -> [u32; 2] {
+        [
+            0x38 << 26 | 0x01a << 18 | (offen as u32) << 12 | (byte_off as u32 & 0xFFF),
+            0x80 << 24 | ((srsrc as u32 >> 2) & 0x1F) << 16 | (vdata as u32) << 8 | vaddr as u32,
+        ]
+    }
+
+    const fn s_buffer_load(op: u32, sdata: u8, sbase: u8, soff: u8) -> [u32; 2] {
+        [
+            0xF400_0000 | op << 18 | (sdata as u32) << 6 | (sbase as u32 >> 1),
+            (soff as u32) << 25,
+        ]
+    }
+
+    fn count_binop(bc: &[u8], op: super::Bin) -> usize {
+        let mut n = 0;
+        dxil_records(bc, |block, code, ops| {
+            if block == 12 && code == 2 && ops.get(2).copied() == Some(op as u64) {
+                n += 1;
+            }
+        });
+        n
+    }
+
+    fn count_inst_code(bc: &[u8], want_code: u64) -> usize {
+        let mut n = 0;
+        dxil_records(bc, |block, code, _| {
+            if block == 12 && code == want_code {
+                n += 1;
+            }
+        });
+        n
+    }
+
+    fn lower_cs_words(words: &[u32], layout: Vec<RootParam>, used: Vec<UsedResource>) -> Vec<u8> {
+        let native = NativeProgram {
+            stage: HwStage::Cs,
+            wave64: false,
+            vgprs: 8,
+            layout,
+            used,
+            io: StageIo::Cs(ComputeIo {
+                rsrc2: 5 << 1,
+                threads: [1, 1, 1],
+            }),
+            code: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
+        };
+        let p = ir::build(&native.code, native.wave64, native.vgprs).expect("ir::build");
+        let st = structure::structure(&p).expect("structure");
+        let res = resource::track(&p, &native.layout, native.stage, Some(&st)).expect("resource::track");
+        let stage_io = io::raise(&p, &native).expect("io::raise");
+        let parts = Parts {
+            native: &native,
+            p: &p,
+            st: &st,
+            io: &stage_io,
+            res: &res,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            prims: Vec::new(),
+            mesh_stride: 0,
+        };
+        let shared = Shared::of(&parts);
+        let bad = HashMap::new();
+        let (ask, together, wavewise) = (HashSet::new(), HashSet::new(), HashSet::new());
+        let mut lower = Lower::new(&parts, &shared, &bad, &ask, &together, &wavewise);
+        lower.cur = lower.s.entry;
+        lower.block[0] = Some(lower.s.entry);
+        assert!(lower.inputs().is_ok(), "inputs");
+        for i in 0..p.blocks[0].insts.len() {
+            assert!(lower.inst(0, i).is_ok(), "inst {i}");
+        }
+        finish_and_write(&mut lower)
+    }
+
+    fn narrow_store_atomic_count(body: &[u32]) -> usize {
+        let mut words = vec![s_mov_b32(5, 0x80)];
+        words.extend_from_slice(&s_load_dwordx4(8, 4));
+        words.push(vop1(0x001, 0, 1)); // v_mov_b32 v0, s1 (data)
+        words.push(vop1(0x001, 1, 0)); // v_mov_b32 v1, s0 (runtime offset)
+        words.extend_from_slice(body);
+        words.push(S_ENDPGM);
+        let bc = lower_cs_words(
+            &words,
+            vec![
+                RootParam {
+                    root: RootType::Constants,
+                    table_offset_dwords: 0,
+                    sgprs: 4,
+                    base_register: 0,
+                    user_data: 0,
+                    slot: 0,
+                },
+                RootParam {
+                    root: RootType::Table,
+                    table_offset_dwords: 0,
+                    sgprs: 1,
+                    base_register: 0,
+                    user_data: 4,
+                    slot: 1,
+                },
+            ],
+            vec![UsedResource {
+                kind: ResourceType::Uav,
+                root: RootType::Table,
+                table_offset_dwords: 0,
+                lower_bound: 0,
+                stride: 0,
+                dwords: 4,
+                user_data: 4,
+                slot: 1,
+            }],
+        );
+        count_dx_op_calls(&bc, "dx.op.atomicBinOp.i32")
+    }
+
+    #[test]
+    fn narrow_16bit_store_skips_straddle_atomics_when_even() {
+        // v_lshlrev_b32 v4, 1, v1; buffer_store_short v0, v4, s8, 0 offen -> 2 atomics (no straddle)
+        let mut shifted = vec![vop2(0x1a, 4, 1, 128 + 1)];
+        shifted.extend_from_slice(&buffer_store_short(0, 4, 8, 0, true));
+        assert_eq!(narrow_store_atomic_count(&shifted), 2);
+
+        // v_and_b32 v4, 0xfffffffe, v1; buffer_store_short v0, v4, s8, 2 offen -> 2 atomics
+        let mut masked = vec![vop2(0x1b, 4, 1, 255), 0xFFFF_FFFE];
+        masked.extend_from_slice(&buffer_store_short(0, 4, 8, 2, true));
+        assert_eq!(narrow_store_atomic_count(&masked), 2);
+
+        // Even v4 + odd immediate offset 1 -> 4 atomics (straddle kept)
+        let mut odd_imm = vec![vop2(0x1a, 4, 1, 128 + 1)];
+        odd_imm.extend_from_slice(&buffer_store_short(0, 4, 8, 1, true));
+        assert_eq!(narrow_store_atomic_count(&odd_imm), 4);
+
+        // Unknown runtime v1 + offset 0 -> 4 atomics (straddle kept)
+        let unaligned = buffer_store_short(0, 1, 8, 0, true);
+        assert_eq!(narrow_store_atomic_count(&unaligned), 4);
+    }
+
+    #[test]
+    fn dynamic_cbuffer_load_batches_16byte_rows() {
+        let count_rows = |count: u32| -> usize {
+            let words = [S_ENDPGM];
+            with_mesh_lower(&words, 32, 32, 32, |lower, _| {
+                let h = lower.s.root_cbv_handle(0);
+                let ptr = lower.s.m.global("dyn_off", lower.s.t.i32, 3);
+                let addr = lower.s.m.load(lower.cur, ptr);
+                let vals = lower.cbuffer_dwords_dynamic(h, addr, count);
+                assert_eq!(vals.len(), count as usize);
+                let bc = finish_and_write(lower);
+                count_dx_op_calls(&bc, "dx.op.cbufferLoadLegacy.i32")
+            })
+        };
+
+        assert_eq!(count_rows(2), 2, "x2 dynamic CBV should issue 2 row loads");
+        assert_eq!(count_rows(4), 2, "x4 dynamic CBV should issue 2 row loads");
+        assert_eq!(count_rows(8), 3, "x8 dynamic CBV should issue 3 row loads");
+        assert_eq!(count_rows(16), 5, "x16 dynamic CBV should issue 5 row loads");
+    }
+
+    #[test]
+    fn alignbit_const_shift_and_mul_u24_avoid_redundant_ops() {
+        let lower_body = |body: &[u32]| -> Vec<u8> {
+            let mut words = vec![s_mov_b32(5, 0x80)];
+            words.extend_from_slice(&s_load_dwordx4(8, 4));
+            words.push(vop1(0x001, 1, 0));
+            words.push(vop1(0x001, 2, 1));
+            words.extend_from_slice(body);
+            words.extend_from_slice(&buffer_store_dword(0, 8, 0));
+            words.push(S_ENDPGM);
+            lower_cs_words(
+                &words,
+                vec![
+                    RootParam {
+                        root: RootType::Constants,
+                        table_offset_dwords: 0,
+                        sgprs: 4,
+                        base_register: 0,
+                        user_data: 0,
+                        slot: 0,
+                    },
+                    RootParam {
+                        root: RootType::Table,
+                        table_offset_dwords: 0,
+                        sgprs: 1,
+                        base_register: 0,
+                        user_data: 4,
+                        slot: 1,
+                    },
+                ],
+                vec![UsedResource {
+                    kind: ResourceType::Uav,
+                    root: RootType::Table,
+                    table_offset_dwords: 0,
+                    lower_bound: 0,
+                    stride: 0,
+                    dwords: 4,
+                    user_data: 4,
+                    slot: 1,
+                }],
+            )
+        };
+
+        let base = lower_body(&[]);
+        let base_lshr = count_binop(&base, super::Bin::LShr);
+        let base_shl = count_binop(&base, super::Bin::Shl);
+        let base_and = count_binop(&base, super::Bin::And);
+
+        // v_alignbit_b32 v0, v1, v2, 7 (inline constant 7 => 128 + 7 = 135)
+        let align_nz = lower_body(&vop3(0x14e, 0, 256 + 1, 256 + 2, 128 + 7));
+        assert_eq!(count_inst_code(&align_nz, 29), 0, "no select for const alignbit");
+        assert_eq!(count_inst_code(&align_nz, 28), 0, "no icmp for const alignbit");
+
+        // v_alignbit_b32 v0, v1, v2, 0 -> returns v2 directly (0 extra shifts)
+        let align_z = lower_body(&vop3(0x14e, 0, 256 + 1, 256 + 2, 128));
+        assert_eq!(count_inst_code(&align_z, 29), 0);
+        assert_eq!(count_inst_code(&align_z, 28), 0);
+        assert_eq!(count_binop(&align_z, super::Bin::LShr), base_lshr);
+        assert_eq!(count_binop(&align_z, super::Bin::Shl), base_shl);
+
+        // v_mul_u32_u24 v0, v1, v2 -> And mask instead of Shl+LShr
+        let mul_u24 = lower_body(&[vop2(0x00b, 0, 2, 256 + 1)]);
+        assert_eq!(count_binop(&mul_u24, super::Bin::And), base_and + 2);
+        assert_eq!(count_binop(&mul_u24, super::Bin::Shl), base_shl);
+        assert_eq!(count_binop(&mul_u24, super::Bin::LShr), base_lshr);
     }
 }
