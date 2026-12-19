@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.1 - DXIL Shader Translator GPU Optimizations (Wave 1 + Wave 2)
+
+**Shader & pipeline cache:** **Full shader/pipeline cache rebuild required** — the upgraded DXIL shader translator automatically invalidates and recompiles cached shaders on first launch.
+
+### Expected real-world GPU gains (NVIDIA RTX / Ada Wave32, 100% provably lossless)
+- **8-Byte & 16-Byte Raw Buffer Alignment Promotion (`opt.rs`, `lower.rs`):** Upgrades `constants_row()` and provably 8-/16-byte-aligned multi-component `rawBufferLoad`/`rawBufferStore` instructions from `align = 4` to `align = 8` / `16` → **enables native `LDG.E.64` / `LDG.E.128` (`STG.E.64` / `STG.E.128`) memory instructions across MS, PS, and CS shaders**.
+- **Wide `.f32` & Multi-Dword Raw Store Coalescing (`opt.rs`):** Extends `coalesce_raw_stores()` to `.f32` and partial vector stores (`mask = 1 | 3 | 7`), merging contiguous stores up to 128-bit (`mask = 15`) → **2–4× fewer `STG` store transactions on CS/MS struct and geometry writes**.
+- **Cross-Type (`i32` ↔ `f32`) Raw Load Coalescing (`opt.rs`):** Merges adjacent `.i32` and `.f32` `rawBufferLoad` calls into a single 64/96/128-bit load with zero-cost bitcasts for `.f32` lanes → **folds mixed struct loads (`float3 + uint`, `float2 + uint2`) into single `LDG.E.128` fetches**.
+- **Hoisted `addr & !3` in Dynamic SMEM Constant Loads (`lower.rs`):** Hoists `addr & !3` out of dynamic `s_buffer_load_dwordx2/x4/x8/x16` `table_constants` loops so `coalesce_raw_loads` + alignment promotion collapse 4–16 scalar loads into 1–4 `LDG.E.128` loads.
+- **Batched 16-Byte Row Loads for Dynamic `cbufferLoadLegacy` (`lower.rs`):** Loads only the distinct 16-byte CBV rows spanning dynamic `count >= 2` reads (`x4` → 2 rows instead of 4, `x8` → 3 instead of 8, `x16` → 5 instead of 16) with hoisted lane-select predicates.
+- **Loop-Invariant Read-Only SRV Load Hoisting & Non-Aliasing Store Filtering (`opt.rs`):** Hoists loop-invariant read-only `rawBufferLoad` calls out of loop headers in buffer-store-free shaders, and stops flushing `coalesce_raw_reads()` on non-aliasing LDS/private `Op::Store` and `dx.op.textureStore.*`.
+- **Single-Dword Even 16-Bit Loads & Stores (`lower.rs`):** Eliminates the straddling second `rawBufferLoad` on 2-byte-aligned `buffer_load_ushort`/`sshort` and skips the divergent straddle branch + 2 extra UAV `atomicBinOp.i32` calls on 2-byte-aligned `buffer_store_short`.
+- **Mesh Shader `emit_indices()` & `mesh_pre_cull()` Elision (`lower.rs`, `meshcounts.rs`):** Under `MeshExact::Live`, clamps vertex counts to `max_vertices.min(threads)` to elide 3 redundant per-corner bounds checks per primitive, and skips `pass == 0` pre-cull `emitIndices` when every CFG path unconditionally exports primitives.
+- **FMad Contraction Ordering, Constant-Shift `v_alignbit`, `v_mul_u32_u24` & `UMin` Clamp Guard (`opt.rs`, `lower.rs`):** Runs `merge_linear_blocks()` before `contract_non_strict_fmad()`, eliminates redundant double negations, fast-paths constant-shift `v_alignbit`/`v_alignbyte` and `v_mul_u32_u24`, and prevents looser outer `UMin` clamps from overwriting tighter inner clamps.
+
 ## 1.5.5 - Merged InlineCopy Batch, Async-Compute Unblock & Parallel Texture Drain/Due Batching
 
 **Shader & pipeline cache:** **0% rebuild required** — keep your existing shader cache and compiled pipelines.
