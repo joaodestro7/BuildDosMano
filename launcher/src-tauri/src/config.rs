@@ -75,6 +75,10 @@ mod ds_input {
     }
 }
 
+fn default_anisotropy() -> String {
+    "16".into()
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LaunchOptions {
@@ -90,6 +94,8 @@ pub struct LaunchOptions {
     pub dlss_int8: String,
     pub rt: String,
     pub mip_bias: Option<f32>,
+    #[serde(default = "default_anisotropy")]
+    pub anisotropy: String,
     pub subrender_workers: u8,
     pub lazy_pipelines: bool,
     pub prepare_mode: String,
@@ -119,22 +125,23 @@ pub struct LaunchOptions {
 impl Default for LaunchOptions {
     fn default() -> Self {
         Self {
-            console: "series-s".into(),
-            resolution: DEFAULT.into(),
+            console: "series-x".into(),
+            resolution: "2560x1440".into(),
             skip_intro: true,
             stream_budget: None,
             card_budget: None,
             kept_mips_mb: None,
-            ultimate_edition: false,
-            vice_city_pack: false,
-            dlss_preset: DEFAULT.into(),
+            ultimate_edition: true,
+            vice_city_pack: true,
+            dlss_preset: "L".into(),
             dlss_int8: "off".into(),
             rt: "hardware".into(),
             mip_bias: None,
+            anisotropy: default_anisotropy(),
             subrender_workers: 8,
-            lazy_pipelines: false,
-            prepare_mode: "full".into(),
-            perf_overlay: false,
+            lazy_pipelines: true,
+            prepare_mode: "balanced".into(),
+            perf_overlay: true,
             hide_pipeline_banner: false,
             auto_minimize: true,
             game_language: "auto".into(),
@@ -143,7 +150,7 @@ impl Default for LaunchOptions {
             allow_tearing: true,
             vsync: false,
             async_compute: true,
-            weather_fix: false,
+            weather_fix: true,
             gpu_crash_diagnostics: false,
             gpu_profiling: false,
             ds_input: PlayStationInput::Auto,
@@ -386,6 +393,10 @@ impl Config {
             "Mip bias must be a finite number"
         );
         ensure!(
+            matches!(options.anisotropy.as_str(), "auto" | "2" | "4" | "8" | "16"),
+            "Choose a supported anisotropic filtering level"
+        );
+        ensure!(
             matches!(options.prepare_mode.as_str(), "full" | "balanced" | "fast"),
             "Choose a supported shader preparation mode"
         );
@@ -600,9 +611,9 @@ mod tests {
     }
 
     #[test]
-    fn old_configs_keep_full_preparation_and_modes_round_trip() {
+    fn old_configs_default_to_balanced_preparation_and_modes_round_trip() {
         let mut config: Config = serde_json::from_str(r#"{"launch": {"lazyPipelines": true}}"#).unwrap();
-        assert_eq!(config.launch.prepare_mode, "full");
+        assert_eq!(config.launch.prepare_mode, "balanced");
         for mode in ["fast", "balanced", "full"] {
             config.launch.prepare_mode = mode.into();
             config.validate().unwrap();
@@ -744,5 +755,18 @@ mod tests {
             None,
             "an unset directory never resolves against the working directory"
         );
+    }
+
+    #[test]
+    fn anisotropy_defaults_and_validates() {
+        let mut cfg = Config::default();
+        assert_eq!(cfg.launch.anisotropy, "16");
+        assert!(cfg.validate().is_ok());
+        for level in ["auto", "2", "4", "8", "16"] {
+            cfg.launch.anisotropy = level.into();
+            assert!(cfg.validate().is_ok(), "level {level} should validate");
+        }
+        cfg.launch.anisotropy = "32".into();
+        assert!(cfg.validate().is_err());
     }
 }

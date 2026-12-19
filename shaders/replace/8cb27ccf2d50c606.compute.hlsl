@@ -45,6 +45,26 @@ static const float3 kLumW = float3(
 groupshared float3 g_TileRad[8][8];
 groupshared uint   g_Disocc[2];
 
+// Cooperative layer-0 neighbor header caches (threads 0..3: 2x2 temporal, threads 4..28: 5x5 spatial).
+// Total LDS added: 272 B (temporal) + 1600 B (spatial) = 1872 B; grand total 2648 B (~2.59 KiB).
+groupshared float  g_TmpDepthW[4];        // <0: OOB/invalid (break), 0: skip L0, >0: active L0
+groupshared float  g_TmpSpatialDepthW[4];
+groupshared uint   g_TmpInfo[4];          // bit 31: hasNextLayer, bit 30: isDiffuse, bits 0..29: probeIdx
+groupshared float  g_TmpNdotN[4];
+groupshared float3 g_TmpN[4];
+groupshared float3 g_TmpT[4];
+groupshared float3 g_TmpB[4];
+groupshared float3 g_TmpPosDiff[4];       // prevPos - currPos
+groupshared uint   g_TmpPrevAge[4];
+
+groupshared float  g_NbrDepthW[25];       // <0: OOB/invalid (break), 0: skip L0, >0: active L0
+groupshared uint   g_NbrInfo[25];         // bit 31: isDiffuse, bits 0..30: probeIdx
+groupshared float2 g_NbrUV[25];
+groupshared float3 g_NbrN[25];
+groupshared float3 g_NbrT[25];
+groupshared float3 g_NbrB[25];
+groupshared float3 g_NbrPosDiff[25];      // nbrPos - currPos
+
 float mul_legacy(float a, float b)
 {
     float p = a * b;
@@ -229,6 +249,7 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     const uint probeIndex = groupId.x + ud[1].z;
     const uint tidX = gtid.x;
     const uint tidY = gtid.y;
+    const uint tid  = (tidY << 3u) | tidX;
     const bool isThread0 = (tidX | tidY) == 0u;
 
     // Step 1: Load current probe header (table0 + 140) and early-exit if invalid (group-uniform).
@@ -340,6 +361,124 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     const bool  exactMinCos      = (oneMinusMinCos == 0.0f);
     const float invOneMinusMinCos = exactMinCos ? 0.0f : (1.0f / oneMinusMinCos);
 
+    // Cooperative layer-0 preload for BOTH temporal (2x2: threads 0..3) and spatial (5x5/3x3: threads 4..28)
+    // using a SINGLE barrier. All inputs above are group-uniform (the only prior return at line 239 is uniform).
+    if (isThread0)
+    {
+        g_Disocc[0] = 0u;
+        g_Disocc[1] = 0u;
+    }
+
+    if (tid < 4u)
+    {
+        float outDepthW = -1.0f;
+        if (maxProbeLayers > 0)
+        {
+            const int dx = int(tid >> 1u);
+            const int dy = int(tid & 1u);
+            const int tx = prevTileBase.x + dx;
+            const int ty = prevTileBase.y + dy;
+            if (tx >= 0 && uint(tx) < probeGridWidth && ty >= 0 && uint(ty) < probeGridHeight)
+            {
+                const uint prevProbeIdx = uint(ty) * probeGridWidth + uint(tx);
+                uint3 prevHdr = prevHdrBuf.Load3(raw_off_clamped(prevHdrOff, prevProbeIdx * 12u));
+                float prevDepth = asfloat(prevHdr.y);
+                if (prevDepth >= 0.0f)
+                {
+                    const uint prevHasNextLayer = ((prevHdr.x >> 26u) & 32u) != 0u ? 0x80000000u : 0u;
+                    const uint prevIsDiffuse    = ((prevHdr.x >> 26u) & 1u) != 0u ? 0x40000000u : 0u;
+                    g_TmpInfo[tid] = prevHasNextLayer | prevIsDiffuse | (prevProbeIdx & 0x3fffffffu);
+
+                    const float prevDepthAdj = prevDepth + prevDepthBias;
+                    const float minDepthDiff = min(abs(prevDepth - currDepth), abs(prevDepthAdj - currDepth));
+                    outDepthW = saturate(mad(-4.0f * minDepthDiff, invSafeCurrDepth, 1.0f));
+
+                    if (outDepthW > 0.0f)
+                    {
+                        const uint2  prevPixel   = uint2(prevHdr.x & 8191u, (prevHdr.x >> 13u) & 8191u);
+                        const float2 prevProbeUV = (float2(prevPixel) + 0.5f) * invViewport;
+                        const float2 gridDelta   = (currUV - prevProbeUV) * gridSizeF;
+                        const float  spatialW    = 1.0f / mad(0.25f, dot(gridDelta, gridDelta), 1.0f);
+                        g_TmpSpatialDepthW[tid]  = spatialW * outDepthW;
+
+                        const float3 prevN = unpack_normal(prevHdr.z);
+                        const float  ndotn = max(0.0f, dot(currN, prevN));
+                        g_TmpNdotN[tid] = ndotn;
+                        g_TmpN[tid]     = prevN;
+
+                        float3 prevT, prevB;
+                        build_onb(prevN, prevT, prevB);
+                        g_TmpT[tid] = prevT;
+                        g_TmpB[tid] = prevB;
+
+                        float3 prevPos = reconstruct_pos(prevProbeUV, prevDepthAdj, prevViewRayX, prevViewRayY, prevViewRayZ);
+                        g_TmpPosDiff[tid] = prevPos - currPos;
+
+                        if (ndotn * outDepthW > 0.0f)
+                        {
+                            const uint prevIdxClamped = min(prevProbeIdx, TYPED_MAX_IDX);
+                            g_TmpPrevAge[tid] = asuint(prevAgeBuf.Load(int(prevIdxClamped)).x);
+                        }
+                    }
+                }
+            }
+        }
+        g_TmpDepthW[tid] = outDepthW;
+    }
+    else
+    {
+        const uint sSpan  = (spatialFilterRadius == 2) ? 5u : 3u;
+        const uint sCount = (spatialFilterRadius == 2) ? 25u : 9u;
+        const uint sIdx   = tid - 4u;
+        if (sIdx < sCount)
+        {
+            float outDepthW = -1.0f;
+            if (maxProbeLayers != 0)
+            {
+                const int dx = int(sIdx / sSpan) - spatialFilterRadius;
+                const int dy = int(sIdx % sSpan) - spatialFilterRadius;
+                const int tx = int(currTile.x) + dx;
+                const int ty = int(currTile.y) + dy;
+                if (tx >= 0 && uint(tx) < probeGridWidth && ty >= 0 && uint(ty) < probeGridHeight)
+                {
+                    const uint nbrProbeIdx = uint(ty) * probeGridWidth + uint(tx);
+                    uint3 nbrHdr = currHdrBuf.Load3(raw_off_clamped(currHdrOff, nbrProbeIdx * 12u));
+                    float nbrDepth = asfloat(nbrHdr.y);
+                    if (nbrDepth >= 0.0f)
+                    {
+                        outDepthW = saturate(mad(-4.0f * abs(nbrDepth - currDepth), invSafeCurrDepth, 1.0f));
+                        if (outDepthW > 0.0f)
+                        {
+                            const uint nbrIsDiffuse = ((nbrHdr.x >> 26u) & 1u) == 1u ? 0x80000000u : 0u;
+                            g_NbrInfo[sIdx] = nbrIsDiffuse | (nbrProbeIdx & 0x7fffffffu);
+
+                            const float3 nbrN     = unpack_normal(nbrHdr.z);
+                            const uint2  nbrPixel = uint2(nbrHdr.x & 8191u, (nbrHdr.x >> 13u) & 8191u);
+                            const float2 nbrUV    = (float2(nbrPixel) + 0.5f) * invViewport;
+                            g_NbrUV[sIdx] = nbrUV;
+                            g_NbrN[sIdx]  = nbrN;
+
+                            if (nbrProbeIdx != probeIndex)
+                            {
+                                float3 nbrT, nbrB;
+                                build_onb(nbrN, nbrT, nbrB);
+                                g_NbrT[sIdx] = nbrT;
+                                g_NbrB[sIdx] = nbrB;
+
+                                float3 nbrPos = reconstruct_pos(nbrUV, nbrDepth, currViewRayX, currViewRayY, currViewRayZ);
+                                g_NbrPosDiff[sIdx] = nbrPos - currPos;
+                            }
+                        }
+                    }
+                }
+            }
+            g_NbrDepthW[sIdx] = outDepthW;
+        }
+    }
+
+    // Barrier 0 (unconditional across all 64 threads): publishes g_Disocc, g_Tmp*, and g_Nbr*.
+    GroupMemoryBarrierWithGroupSync();
+
     // Step 2: Temporal reprojection loop (2x2 neighbor tiles x layers).
     float3 histRadAccum    = 0.0f;
     float  histRadWeight   = 0.0f;
@@ -355,107 +494,164 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
         [loop]
         for (int dx = 0; dx < 2; ++dx)
         {
-            int tx = prevTileBase.x + dx;
-            if (tx < 0 || uint(tx) >= probeGridWidth)
-                continue;
+            const int tx = prevTileBase.x + dx;
 
             [loop]
             for (int dy = 0; dy < 2; ++dy)
             {
-                int ty = prevTileBase.y + dy;
-                if (ty < 0 || uint(ty) >= probeGridHeight)
+                const uint tIdx = (uint(dx) << 1u) | uint(dy);
+                const float l0DepthW = g_TmpDepthW[tIdx];
+                if (l0DepthW < 0.0f)
                     continue;
 
-                const uint tileBaseIdx = uint(ty) * probeGridWidth + uint(tx);
-                [loop]
-                for (int layer = 0; layer < maxProbeLayers; ++layer)
+                const uint  l0Info           = g_TmpInfo[tIdx];
+                const bool  l0HasNextLayer   = (l0Info & 0x80000000u) != 0u;
+                const bool  l0IsDiffuse      = (l0Info & 0x40000000u) != 0u;
+                const uint  l0ProbeIdx       = l0Info & 0x3fffffffu;
+
+                // Layer 0 served directly from cooperative LDS cache (0 header loads, 0 ONB/reconstruct_pos).
+                if (l0DepthW > 0.0f)
                 {
-                    const uint prevProbeIdx = tileBaseIdx + uint(layer) * numBaseProbes;
-                    uint3 prevHdr = prevHdrBuf.Load3(raw_off_clamped(prevHdrOff, prevProbeIdx * 12u));
-                    float prevDepth = asfloat(prevHdr.y);
-                    if (prevDepth < 0.0f)
-                        break;
+                    const float  spatialDepthW  = g_TmpSpatialDepthW[tIdx];
+                    const float3 prevN          = g_TmpN[tIdx];
+                    const float  ndotn          = g_TmpNdotN[tIdx];
+                    const uint   prevIdxClamped = min(l0ProbeIdx, TYPED_MAX_IDX);
 
-                    const bool prevHasNextLayer = ((prevHdr.x >> 26u) & 32u) != 0u;
-                    const float prevDepthAdj = prevDepth + prevDepthBias;
-                    const float minDepthDiff = min(abs(prevDepth - currDepth), abs(prevDepthAdj - currDepth));
-                    const float depthW = saturate(mad(-4.0f * minDepthDiff, invSafeCurrDepth, 1.0f));
-
-                    // Group-uniform lossless early skip: if depthW == 0, every weight (depthW, spatialDepthW, wAge, wRad, wI) is 0.
-                    if (depthW > 0.0f)
+                    if (isThread0)
                     {
-                        const uint2 prevPixel = uint2(prevHdr.x & 8191u, (prevHdr.x >> 13u) & 8191u);
-                        const float2 prevProbeUV = (float2(prevPixel) + 0.5f) * invViewport;
-                        const float2 gridDelta = (currUV - prevProbeUV) * gridSizeF;
-                        const float spatialW = 1.0f / mad(0.25f, dot(gridDelta, gridDelta), 1.0f);
-                        const float spatialDepthW = spatialW * depthW;
+                        uint prevMetric = asuint(prevMetricBuf.Load(int(prevIdxClamped)).x);
+                        histMetricWeight += l0DepthW;
+                        histMetricAccum = mad(float(prevMetric), l0DepthW, histMetricAccum);
 
-                        const float3 prevN = unpack_normal(prevHdr.z);
-                        const float ndotn = max(0.0f, dot(currN, prevN));
-                        const uint prevIdxClamped = min(prevProbeIdx, TYPED_MAX_IDX);
-
-                        // Metric & irradiance are only ever read by thread (0,0).
-                        if (isThread0)
+                        if (l0IsDiffuse)
                         {
-                            uint prevMetric = asuint(prevMetricBuf.Load(int(prevIdxClamped)).x);
-                            histMetricWeight += depthW;
-                            histMetricAccum = mad(float(prevMetric), depthW, histMetricAccum);
-
-                            if (layer == 0 && (((prevHdr.x >> 26u) & 1u) != 0u))
+                            float wI = spatialDepthW * ndotn;
+                            if (wI > 0.0f)
                             {
-                                float wI = spatialDepthW * ndotn;
-                                if (wI > 0.0f)
-                                {
-                                    float3 prevIrr = unpack_rgb9e5(asuint(prevIrradBuf.Load(int(prevIdxClamped)).x));
-                                    histIrradWeight += wI;
-                                    histIrradAccum = mad(prevIrr, wI, histIrradAccum);
-                                }
-                            }
-                        }
-
-                        // Age weight (group-uniform ndotn * depthW).
-                        const float wAge = ndotn * depthW;
-                        if (wAge > 0.0f)
-                        {
-                            uint prevAge = asuint(prevAgeBuf.Load(int(prevIdxClamped)).x);
-                            histAgeWeight += wAge;
-                            histAgeAccum = mad(float(prevAge), wAge, histAgeAccum);
-                        }
-
-                        // Radiance reprojection (skip texture fetches & parallax rsqrt when behind prev probe hemisphere).
-                        float3 prevT, prevB;
-                        build_onb(prevN, prevT, prevB);
-                        float3 prevLocalDir = float3(dot(prevT, rayDir), dot(prevB, rayDir), dot(prevN, rayDir));
-                        if (prevLocalDir.z > 0.0f)
-                        {
-                            float2 prevOct = local_dir_to_hemi_oct_coord(prevLocalDir);
-                            uint2 prevTexel = min(7u, uint2(prevOct));
-                            uint2 prevAtlasCoord = uint2(
-                                ((prevProbeIdx << 3u) & 2040u) | prevTexel.x,
-                                ((prevProbeIdx >> 5u) & 134217720u) | prevTexel.y
-                            );
-
-                            float prevHitDist = prevHitDistAtlas.Load(int3(prevAtlasCoord, 0)).x;
-                            float3 prevPos = reconstruct_pos(prevProbeUV, prevDepthAdj, prevViewRayX, prevViewRayY, prevViewRayZ);
-                            float3 parallaxVec = (prevPos - currPos) + rayDir * min(currHitDist, prevHitDist);
-                            float pLenSq = dot(parallaxVec, parallaxVec);
-                            float cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
-                            float angleW = exactMinCos
-                                ? ((cosAngle > prevParallaxMinCos) ? 1.0f : 0.0f)
-                                : saturate((cosAngle - prevParallaxMinCos) * invOneMinusMinCos);
-
-                            if (angleW > 0.0f)
-                            {
-                                float3 prevRad = prevRadAtlas.Load(int3(prevAtlasCoord, 0)).rgb;
-                                float wRad = spatialDepthW * angleW;
-                                histRadWeight += wRad;
-                                histRadAccum = mad(prevRad, wRad, histRadAccum);
+                                float3 prevIrr = unpack_rgb9e5(asuint(prevIrradBuf.Load(int(prevIdxClamped)).x));
+                                histIrradWeight += wI;
+                                histIrradAccum = mad(prevIrr, wI, histIrradAccum);
                             }
                         }
                     }
 
-                    if (!prevHasNextLayer)
-                        break;
+                    const float wAge = ndotn * l0DepthW;
+                    if (wAge > 0.0f)
+                    {
+                        histAgeWeight += wAge;
+                        histAgeAccum = mad(float(g_TmpPrevAge[tIdx]), wAge, histAgeAccum);
+                    }
+
+                    const float3 prevT = g_TmpT[tIdx];
+                    const float3 prevB = g_TmpB[tIdx];
+                    float3 prevLocalDir = float3(dot(prevT, rayDir), dot(prevB, rayDir), dot(prevN, rayDir));
+                    if (prevLocalDir.z > 0.0f)
+                    {
+                        float2 prevOct = local_dir_to_hemi_oct_coord(prevLocalDir);
+                        uint2 prevTexel = min(7u, uint2(prevOct));
+                        uint2 prevAtlasCoord = uint2(
+                            ((l0ProbeIdx << 3u) & 2040u) | prevTexel.x,
+                            ((l0ProbeIdx >> 5u) & 134217720u) | prevTexel.y
+                        );
+
+                        float prevHitDist = prevHitDistAtlas.Load(int3(prevAtlasCoord, 0)).x;
+                        float3 parallaxVec = g_TmpPosDiff[tIdx] + rayDir * min(currHitDist, prevHitDist);
+                        float pLenSq = dot(parallaxVec, parallaxVec);
+                        float cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
+                        float angleW = exactMinCos
+                            ? ((cosAngle > prevParallaxMinCos) ? 1.0f : 0.0f)
+                            : saturate((cosAngle - prevParallaxMinCos) * invOneMinusMinCos);
+
+                        if (angleW > 0.0f)
+                        {
+                            float3 prevRad = prevRadAtlas.Load(int3(prevAtlasCoord, 0)).rgb;
+                            float wRad = spatialDepthW * angleW;
+                            histRadWeight += wRad;
+                            histRadAccum = mad(prevRad, wRad, histRadAccum);
+                        }
+                    }
+                }
+
+                // Multi-layer fallback (rare foliage layers >= 1): exact original behavior.
+                if (l0HasNextLayer && maxProbeLayers > 1)
+                {
+                    const int ty = prevTileBase.y + dy;
+                    const uint tileBaseIdx = uint(ty) * probeGridWidth + uint(tx);
+                    [loop]
+                    for (int layer = 1; layer < maxProbeLayers; ++layer)
+                    {
+                        const uint prevProbeIdx = tileBaseIdx + uint(layer) * numBaseProbes;
+                        uint3 prevHdr = prevHdrBuf.Load3(raw_off_clamped(prevHdrOff, prevProbeIdx * 12u));
+                        float prevDepth = asfloat(prevHdr.y);
+                        if (prevDepth < 0.0f)
+                            break;
+
+                        const bool prevHasNextLayer = ((prevHdr.x >> 26u) & 32u) != 0u;
+                        const float prevDepthAdj = prevDepth + prevDepthBias;
+                        const float minDepthDiff = min(abs(prevDepth - currDepth), abs(prevDepthAdj - currDepth));
+                        const float depthW = saturate(mad(-4.0f * minDepthDiff, invSafeCurrDepth, 1.0f));
+
+                        if (depthW > 0.0f)
+                        {
+                            const uint2 prevPixel = uint2(prevHdr.x & 8191u, (prevHdr.x >> 13u) & 8191u);
+                            const float2 prevProbeUV = (float2(prevPixel) + 0.5f) * invViewport;
+                            const float2 gridDelta = (currUV - prevProbeUV) * gridSizeF;
+                            const float spatialW = 1.0f / mad(0.25f, dot(gridDelta, gridDelta), 1.0f);
+                            const float spatialDepthW = spatialW * depthW;
+
+                            const float3 prevN = unpack_normal(prevHdr.z);
+                            const float ndotn = max(0.0f, dot(currN, prevN));
+                            const uint prevIdxClamped = min(prevProbeIdx, TYPED_MAX_IDX);
+
+                            if (isThread0)
+                            {
+                                uint prevMetric = asuint(prevMetricBuf.Load(int(prevIdxClamped)).x);
+                                histMetricWeight += depthW;
+                                histMetricAccum = mad(float(prevMetric), depthW, histMetricAccum);
+                            }
+
+                            const float wAge = ndotn * depthW;
+                            if (wAge > 0.0f)
+                            {
+                                uint prevAge = asuint(prevAgeBuf.Load(int(prevIdxClamped)).x);
+                                histAgeWeight += wAge;
+                                histAgeAccum = mad(float(prevAge), wAge, histAgeAccum);
+                            }
+
+                            float3 prevT, prevB;
+                            build_onb(prevN, prevT, prevB);
+                            float3 prevLocalDir = float3(dot(prevT, rayDir), dot(prevB, rayDir), dot(prevN, rayDir));
+                            if (prevLocalDir.z > 0.0f)
+                            {
+                                float2 prevOct = local_dir_to_hemi_oct_coord(prevLocalDir);
+                                uint2 prevTexel = min(7u, uint2(prevOct));
+                                uint2 prevAtlasCoord = uint2(
+                                    ((prevProbeIdx << 3u) & 2040u) | prevTexel.x,
+                                    ((prevProbeIdx >> 5u) & 134217720u) | prevTexel.y
+                                );
+
+                                float prevHitDist = prevHitDistAtlas.Load(int3(prevAtlasCoord, 0)).x;
+                                float3 prevPos = reconstruct_pos(prevProbeUV, prevDepthAdj, prevViewRayX, prevViewRayY, prevViewRayZ);
+                                float3 parallaxVec = (prevPos - currPos) + rayDir * min(currHitDist, prevHitDist);
+                                float pLenSq = dot(parallaxVec, parallaxVec);
+                                float cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
+                                float angleW = exactMinCos
+                                    ? ((cosAngle > prevParallaxMinCos) ? 1.0f : 0.0f)
+                                    : saturate((cosAngle - prevParallaxMinCos) * invOneMinusMinCos);
+
+                                if (angleW > 0.0f)
+                                {
+                                    float3 prevRad = prevRadAtlas.Load(int3(prevAtlasCoord, 0)).rgb;
+                                    float wRad = spatialDepthW * angleW;
+                                    histRadWeight += wRad;
+                                    histRadAccum = mad(prevRad, wRad, histRadAccum);
+                                }
+                            }
+                        }
+
+                        if (!prevHasNextLayer)
+                            break;
+                    }
                 }
             }
         }
@@ -490,11 +686,6 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     const float  centerKarisW = 1.0f / mad(dot(centerRad, kLumW), tonemapScale, 1.0f);
 
     g_TileRad[tidY][tidX] = centerRad;
-    if (isThread0)
-    {
-        g_Disocc[0] = 0u;
-        g_Disocc[1] = 0u;
-    }
 
     float3 filteredRad       = centerRad * centerKarisW;
     float  filteredRadWeight = centerKarisW;
@@ -512,98 +703,137 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
     if (maxProbeLayers != 0)
     {
         const uint maxLayersU = uint(maxProbeLayers);
+        const int  sSpan      = (spatialFilterRadius == 2) ? 5 : 3;
         for (int dx = -spatialFilterRadius; dx <= spatialFilterRadius; ++dx)
         {
-            int tx = int(currTile.x) + dx;
-            if (tx < 0 || uint(tx) >= probeGridWidth)
-                continue;
+            const int rowBase = (dx + spatialFilterRadius) * sSpan;
 
             for (int dy = -spatialFilterRadius; dy <= spatialFilterRadius; ++dy)
             {
-                int ty = int(currTile.y) + dy;
-                if (ty < 0 || uint(ty) >= probeGridHeight)
+                const uint  sIdx      = uint(rowBase + (dy + spatialFilterRadius));
+                const float nbrDepthW = g_NbrDepthW[sIdx];
+                if (nbrDepthW < 0.0f)
                     continue;
 
-                const uint tileBaseIdx = uint(ty) * probeGridWidth + uint(tx);
-                const bool isCenterTile = (dx == 0 && dy == 0);
-
-                for (uint layer = 0u; layer < maxLayersU; ++layer)
+                // Layer 0 served directly from cooperative LDS cache (0 header loads, 0 ONB/reconstruct_pos).
+                if (nbrDepthW > 0.0f)
                 {
-                    if (int(layer) > 0 && !isCenterTile)
-                        break;
+                    const uint   nbrInfo      = g_NbrInfo[sIdx];
+                    const bool   nbrIsDiffuse = (nbrInfo & 0x80000000u) != 0u;
+                    const uint   nbrProbeIdx  = nbrInfo & 0x7fffffffu;
+                    const float3 nbrN         = g_NbrN[sIdx];
+                    const float2 nbrUV        = g_NbrUV[sIdx];
+                    const float2 scaledDiff   = (nbrUV - currUV) * spatialScale;
+                    const float  nbrSpatialDepthW = nbrDepthW / (dot(scaledDiff, scaledDiff) + 1.0f);
 
-                    const uint nbrProbeIdx = tileBaseIdx + layer * numBaseProbes;
-                    uint3 nbrHdr = currHdrBuf.Load3(raw_off_clamped(currHdrOff, nbrProbeIdx * 12u));
-                    float nbrDepth = asfloat(nbrHdr.y);
-                    if (nbrDepth < 0.0f)
-                        break;
-
-                    const float nbrDepthW = saturate(mad(-4.0f * abs(nbrDepth - currDepth), invSafeCurrDepth, 1.0f));
-
-                    // Group-uniform lossless early skip: if nbrDepthW == 0, all spatial & moment weights are 0.
-                    if (nbrDepthW > 0.0f)
+                    // Irradiance spatial filter (includes self probe; only consumed by thread 0).
+                    if (isThread0 && currIsDiffuse && nbrIsDiffuse)
                     {
-                        const float3 nbrN     = unpack_normal(nbrHdr.z);
-                        const uint2  nbrPixel = uint2(nbrHdr.x & 8191u, (nbrHdr.x >> 13u) & 8191u);
-                        const float2 nbrUV    = (float2(nbrPixel) + 0.5f) * invViewport;
-                        const float2 scaledDiff = (nbrUV - currUV) * spatialScale;
-                        const float  nbrSpatialDepthW = nbrDepthW / (dot(scaledDiff, scaledDiff) + 1.0f);
-
-                        // Irradiance spatial filter (includes self probe; only consumed by thread 0).
-                        if (isThread0 && layer == 0u && currIsDiffuse && (((nbrHdr.x >> 26u) & 1u) == 1u))
+                        float wI = nbrSpatialDepthW * saturate(dot(currN, nbrN));
+                        if (wI > 0.0f)
                         {
-                            float wI = nbrSpatialDepthW * saturate(dot(currN, nbrN));
-                            if (wI > 0.0f)
-                            {
-                                float3 nbrIrrad = unpack_rgb9e5(asuint(currIrradBuf.Load(int(min(nbrProbeIdx, TYPED_MAX_IDX))).x)) * invPreExposure;
-                                float  nbrKarisW = 1.0f / mad(dot(nbrIrrad, kLumW), tonemapScale, 1.0f);
-                                float3 tmIrrad   = nbrIrrad * nbrKarisW;
-                                filteredIrradWeight += wI;
-                                filteredIrrad = mad(tmIrrad, wI, filteredIrrad);
-                                irradM2 = mad(tmIrrad * tmIrrad, wI, irradM2);
-                            }
-                        }
-
-                        // Radiance spatial filter (skips self probe).
-                        if (nbrProbeIdx != probeIndex)
-                        {
-                            float3 nbrT, nbrB;
-                            build_onb(nbrN, nbrT, nbrB);
-                            float3 nbrLocalDir = float3(dot(nbrT, rayDir), dot(nbrB, rayDir), dot(nbrN, rayDir));
-
-                            // Lossless early skip: frontMask == 0 makes both wRadKaris and wMom strictly 0.
-                            if (nbrLocalDir.z > 0.0f)
-                            {
-                                float2 nbrOct = local_dir_to_hemi_oct_coord(nbrLocalDir);
-                                uint2  nbrAtlasBase = uint2((nbrProbeIdx << 3u) & 2040u, (nbrProbeIdx >> 5u) & 134217720u);
-                                float2 sampleUV = (clamp(nbrOct, 0.5f, 7.5f) + float2(nbrAtlasBase)) * invAtlasSize;
-                                float3 nbrRad = currRadAtlas.SampleLevel(s0, sampleUV, 0.0f).rgb * invPreExposure;
-
-                                uint2  hitCoord = nbrAtlasBase + uint2(min(7.0f, nbrOct));
-                                float  nbrHitDist = currHitDistAtlas.Load(int3(hitCoord, 0)).x;
-
-                                float3 nbrPos = reconstruct_pos(nbrUV, nbrDepth, currViewRayX, currViewRayY, currViewRayZ);
-                                float3 parallaxVec = (nbrPos - currPos) + rayDir * min(currHitDist, nbrHitDist);
-                                float  pLenSq = dot(parallaxVec, parallaxVec);
-                                float  cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
-                                float  angleW = saturate((cosAngle + asfloat(0xbf733333u)) * asfloat(0x419ffffeu));
-
-                                float nbrKarisW = 1.0f / mad(dot(nbrRad, kLumW), tonemapScale, 1.0f);
-                                float wRadKaris = nbrSpatialDepthW * angleW * nbrKarisW;
-
-                                filteredRadWeight += wRadKaris;
-                                filteredRad = mad(nbrRad, wRadKaris, filteredRad);
-
-                                radMomentWeight += nbrDepthW;
-                                radM1 = mad(nbrRad, nbrDepthW, radM1);
-                                radM2 = mad(nbrRad * nbrRad, nbrDepthW, radM2);
-                            }
+                            float3 nbrIrrad = unpack_rgb9e5(asuint(currIrradBuf.Load(int(min(nbrProbeIdx, TYPED_MAX_IDX))).x)) * invPreExposure;
+                            float  nbrKarisW = 1.0f / mad(dot(nbrIrrad, kLumW), tonemapScale, 1.0f);
+                            float3 tmIrrad   = nbrIrrad * nbrKarisW;
+                            filteredIrradWeight += wI;
+                            filteredIrrad = mad(tmIrrad, wI, filteredIrrad);
+                            irradM2 = mad(tmIrrad * tmIrrad, wI, irradM2);
                         }
                     }
 
-                    // Exact original shader behavior: checks bit 31 of CURRENT probe header.
-                    if (currHasNoMoreLayers)
-                        break;
+                    // Radiance spatial filter (skips self probe).
+                    if (nbrProbeIdx != probeIndex)
+                    {
+                        const float3 nbrT = g_NbrT[sIdx];
+                        const float3 nbrB = g_NbrB[sIdx];
+                        float3 nbrLocalDir = float3(dot(nbrT, rayDir), dot(nbrB, rayDir), dot(nbrN, rayDir));
+
+                        // Lossless early skip: frontMask == 0 makes both wRadKaris and wMom strictly 0.
+                        if (nbrLocalDir.z > 0.0f)
+                        {
+                            float2 nbrOct = local_dir_to_hemi_oct_coord(nbrLocalDir);
+                            uint2  nbrAtlasBase = uint2((nbrProbeIdx << 3u) & 2040u, (nbrProbeIdx >> 5u) & 134217720u);
+                            float2 sampleUV = (clamp(nbrOct, 0.5f, 7.5f) + float2(nbrAtlasBase)) * invAtlasSize;
+                            float3 nbrRad = currRadAtlas.SampleLevel(s0, sampleUV, 0.0f).rgb * invPreExposure;
+
+                            uint2  hitCoord = nbrAtlasBase + uint2(min(7.0f, nbrOct));
+                            float  nbrHitDist = currHitDistAtlas.Load(int3(hitCoord, 0)).x;
+
+                            float3 parallaxVec = g_NbrPosDiff[sIdx] + rayDir * min(currHitDist, nbrHitDist);
+                            float  pLenSq = dot(parallaxVec, parallaxVec);
+                            float  cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
+                            float  angleW = saturate((cosAngle + asfloat(0xbf733333u)) * asfloat(0x419ffffeu));
+
+                            float nbrKarisW = 1.0f / mad(dot(nbrRad, kLumW), tonemapScale, 1.0f);
+                            float wRadKaris = nbrSpatialDepthW * angleW * nbrKarisW;
+
+                            filteredRadWeight += wRadKaris;
+                            filteredRad = mad(nbrRad, wRadKaris, filteredRad);
+
+                            radMomentWeight += nbrDepthW;
+                            radM1 = mad(nbrRad, nbrDepthW, radM1);
+                            radM2 = mad(nbrRad * nbrRad, nbrDepthW, radM2);
+                        }
+                    }
+                }
+
+                // Multi-layer fallback for center tile (rare foliage layers >= 1): exact original behavior.
+                const bool isCenterTile = (dx == 0 && dy == 0);
+                if (!currHasNoMoreLayers && isCenterTile && maxLayersU > 1u)
+                {
+                    const uint tileBaseIdx = currTile.y * probeGridWidth + currTile.x;
+                    for (uint layer = 1u; layer < maxLayersU; ++layer)
+                    {
+                        const uint nbrProbeIdx = tileBaseIdx + layer * numBaseProbes;
+                        uint3 nbrHdr = currHdrBuf.Load3(raw_off_clamped(currHdrOff, nbrProbeIdx * 12u));
+                        float nbrDepth = asfloat(nbrHdr.y);
+                        if (nbrDepth < 0.0f)
+                            break;
+
+                        const float lDepthW = saturate(mad(-4.0f * abs(nbrDepth - currDepth), invSafeCurrDepth, 1.0f));
+                        if (lDepthW > 0.0f)
+                        {
+                            const float3 nbrN     = unpack_normal(nbrHdr.z);
+                            const uint2  nbrPixel = uint2(nbrHdr.x & 8191u, (nbrHdr.x >> 13u) & 8191u);
+                            const float2 nbrUV    = (float2(nbrPixel) + 0.5f) * invViewport;
+                            const float2 scaledDiff = (nbrUV - currUV) * spatialScale;
+                            const float  nbrSpatialDepthW = lDepthW / (dot(scaledDiff, scaledDiff) + 1.0f);
+
+                            if (nbrProbeIdx != probeIndex)
+                            {
+                                float3 nbrT, nbrB;
+                                build_onb(nbrN, nbrT, nbrB);
+                                float3 nbrLocalDir = float3(dot(nbrT, rayDir), dot(nbrB, rayDir), dot(nbrN, rayDir));
+
+                                if (nbrLocalDir.z > 0.0f)
+                                {
+                                    float2 nbrOct = local_dir_to_hemi_oct_coord(nbrLocalDir);
+                                    uint2  nbrAtlasBase = uint2((nbrProbeIdx << 3u) & 2040u, (nbrProbeIdx >> 5u) & 134217720u);
+                                    float2 sampleUV = (clamp(nbrOct, 0.5f, 7.5f) + float2(nbrAtlasBase)) * invAtlasSize;
+                                    float3 nbrRad = currRadAtlas.SampleLevel(s0, sampleUV, 0.0f).rgb * invPreExposure;
+
+                                    uint2  hitCoord = nbrAtlasBase + uint2(min(7.0f, nbrOct));
+                                    float  nbrHitDist = currHitDistAtlas.Load(int3(hitCoord, 0)).x;
+
+                                    float3 nbrPos = reconstruct_pos(nbrUV, nbrDepth, currViewRayX, currViewRayY, currViewRayZ);
+                                    float3 parallaxVec = (nbrPos - currPos) + rayDir * min(currHitDist, nbrHitDist);
+                                    float  pLenSq = dot(parallaxVec, parallaxVec);
+                                    float  cosAngle = (pLenSq > 0.0f) ? (dot(parallaxVec, rayDir) * rsqrt(pLenSq)) : 0.0f;
+                                    float  angleW = saturate((cosAngle + asfloat(0xbf733333u)) * asfloat(0x419ffffeu));
+
+                                    float nbrKarisW = 1.0f / mad(dot(nbrRad, kLumW), tonemapScale, 1.0f);
+                                    float wRadKaris = nbrSpatialDepthW * angleW * nbrKarisW;
+
+                                    filteredRadWeight += wRadKaris;
+                                    filteredRad = mad(nbrRad, wRadKaris, filteredRad);
+
+                                    radMomentWeight += lDepthW;
+                                    radM1 = mad(nbrRad, lDepthW, radM1);
+                                    radM2 = mad(nbrRad * nbrRad, lDepthW, radM2);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -34,6 +34,8 @@ use windows::Win32::Graphics::Direct3D12::*;
 
 /// The environment variable name.
 pub(crate) const SWITCH: &str = "LARP_MIP_BIAS";
+/// Optional anisotropic filtering override (`auto`/`off`/`0`, or `2`/`4`/`8`/`16` with optional `x`).
+pub(crate) const ANISO_SWITCH: &str = "LARP_ANISOTROPY";
 
 /// Samplers seen after which the summary is logged (or [`SUMMARY_AFTER`]).
 const SUMMARY_SAMPLERS: u64 = 256;
@@ -75,6 +77,67 @@ pub(crate) fn parse(value: &str) -> Mode {
 fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| std::env::var(SWITCH).map_or(Mode::Off, |v| parse(&v)))
+}
+
+/// Parses `LARP_ANISOTROPY`: unset / empty / `auto` / `off` / `0` => `None`;
+/// `2`/`4`/`8`/`16` (or with trailing `x`/`X`) => `Some(n)` clamped to `1..=16`.
+pub(crate) fn parse_anisotropy(value: &str) -> Option<u32> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.eq_ignore_ascii_case("auto")
+        || value.eq_ignore_ascii_case("off")
+    {
+        return None;
+    }
+    let digits = value
+        .strip_suffix(['x', 'X'])
+        .unwrap_or(value)
+        .trim();
+    let n = digits.parse::<u32>().ok()?;
+    (n > 0).then_some(n.clamp(1, 16))
+}
+
+/// The anisotropy override configured by `LARP_ANISOTROPY` at startup.
+fn anisotropy() -> Option<u32> {
+    static LEVEL: OnceLock<Option<u32>> = OnceLock::new();
+    *LEVEL.get_or_init(|| {
+        let level = std::env::var(ANISO_SWITCH)
+            .ok()
+            .and_then(|v| parse_anisotropy(&v));
+        if let Some(level) = level {
+            tracing::info!(
+                "LARP_ANISOTROPY: forcing {level}x anisotropic filtering on eligible trilinear/anisotropic samplers"
+            );
+        }
+        level
+    })
+}
+
+/// Promotes eligible trilinear (`0x15`) or existing anisotropic (`0x55`) samplers
+/// to `D3D12_FILTER_ANISOTROPIC` with `MaxAnisotropy = level`. Comparison,
+/// min/max reduction, flat-LOD, point, bilinear, and mixed filters are untouched.
+fn apply_anisotropy(desc: &mut D3D12_SAMPLER_DESC, level: u32) -> bool {
+    let filter = desc.Filter.0;
+    let reduction = (filter >> 7) & 3;
+    if reduction != 0
+        || desc.ComparisonFunc != D3D12_COMPARISON_FUNC_NEVER
+        || desc.MinLOD >= desc.MaxLOD
+    {
+        return false;
+    }
+    if filter != 0x55 && filter != 0x15 {
+        return false;
+    }
+    desc.Filter = D3D12_FILTER_ANISOTROPIC;
+    desc.MaxAnisotropy = level.clamp(1, 16);
+    true
+}
+
+/// Applies `LARP_ANISOTROPY` to a dynamic sampler descriptor when active.
+pub(crate) fn adjust_anisotropy(desc: &mut D3D12_SAMPLER_DESC) {
+    if let Some(level) = anisotropy() {
+        apply_anisotropy(desc, level);
+    }
 }
 
 /// Updates the render-to-display width ratio used by `LARP_MIP_BIAS=auto`
@@ -210,9 +273,11 @@ pub(crate) fn adjust_console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
     adjust(crate::sampler::console(words))
 }
 
-/// The sampler the title made, with the switch's offset on its bias. Off (the
-/// default): `desc` as it came, at the cost of one `OnceLock` read.
-pub(crate) fn adjust(desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
+/// The sampler the title made, with any `LARP_ANISOTROPY` override and
+/// `LARP_MIP_BIAS` offset applied. When both are off (the default): `desc` as
+/// it came, at the cost of two `OnceLock` reads.
+pub(crate) fn adjust(mut desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
+    adjust_anisotropy(&mut desc);
     let mode = mode();
     if mode == Mode::Off {
         return desc;
@@ -331,7 +396,7 @@ mod tests {
     /// Off (the default) hands the description back as it came.
     #[test]
     fn unset_leaves_the_descriptor_alone() {
-        if mode() != Mode::Off {
+        if mode() != Mode::Off || anisotropy().is_some() {
             return; // the environment sets it
         }
         for d in [
@@ -377,5 +442,73 @@ mod tests {
         assert_eq!(render_ratio(), Some(0.5));
         set_scale(None);
         assert_eq!(render_ratio(), None);
+    }
+
+    #[test]
+    fn anisotropy_switch_parses() {
+        for off in ["", " ", "auto", "AUTO", "off", "OFF", "0", "0x", "invalid", "-4"] {
+            assert_eq!(parse_anisotropy(off), None, "{off:?}");
+        }
+        assert_eq!(parse_anisotropy("2"), Some(2));
+        assert_eq!(parse_anisotropy("4x"), Some(4));
+        assert_eq!(parse_anisotropy(" 8X "), Some(8));
+        assert_eq!(parse_anisotropy("16"), Some(16));
+        assert_eq!(parse_anisotropy("16x"), Some(16));
+        assert_eq!(parse_anisotropy("32"), Some(16));
+    }
+
+    #[test]
+    fn anisotropy_promotes_only_eligible_samplers() {
+        let base = |filter: i32| D3D12_SAMPLER_DESC {
+            Filter: D3D12_FILTER(filter),
+            AddressU: D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            AddressV: D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            AddressW: D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            MipLODBias: 0.0,
+            MaxAnisotropy: 4,
+            ComparisonFunc: D3D12_COMPARISON_FUNC_NEVER,
+            BorderColor: [0.0; 4],
+            MinLOD: 0.0,
+            MaxLOD: 1000.0,
+        };
+
+        // 0x15 (trilinear, MinLOD < MaxLOD) -> promoted to 0x55 with MaxAnisotropy = 16.
+        let mut trilinear = base(0x15);
+        assert!(apply_anisotropy(&mut trilinear, 16));
+        assert_eq!(trilinear.Filter, D3D12_FILTER(0x55));
+        assert_eq!(trilinear.MaxAnisotropy, 16);
+
+        // 0x55 (existing 4x AF) -> upgraded to MaxAnisotropy = 16.
+        let mut aniso = base(0x55);
+        assert!(apply_anisotropy(&mut aniso, 16));
+        assert_eq!(aniso.Filter, D3D12_FILTER(0x55));
+        assert_eq!(aniso.MaxAnisotropy, 16);
+
+        // Point (0x00), bilinear / mip-point (0x14), comparison (0x95), min/max (0x115) -> untouched.
+        for filter in [0x00, 0x14, 0x95, 0x115] {
+            let mut d = base(filter);
+            assert!(!apply_anisotropy(&mut d, 16), "filter 0x{filter:x} must stay untouched");
+            assert_eq!(d.Filter, D3D12_FILTER(filter));
+            assert_eq!(d.MaxAnisotropy, 4);
+        }
+
+        // ComparisonFunc != NEVER -> untouched even with filter 0x15/0x55.
+        for filter in [0x15, 0x55] {
+            let mut d = base(filter);
+            d.ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+            assert!(!apply_anisotropy(&mut d, 16));
+            assert_eq!(d.Filter, D3D12_FILTER(filter));
+            assert_eq!(d.MaxAnisotropy, 4);
+        }
+
+        // MinLOD >= MaxLOD (flat/single-mip) -> untouched even with filter 0x15/0x55.
+        for filter in [0x15, 0x55] {
+            let mut d = base(filter);
+            d.MinLOD = 3.0;
+            d.MaxLOD = 3.0;
+            assert!(!apply_anisotropy(&mut d, 16));
+            assert_eq!(d.Filter, D3D12_FILTER(filter));
+            assert_eq!(d.MaxAnisotropy, 4);
+        }
     }
 }

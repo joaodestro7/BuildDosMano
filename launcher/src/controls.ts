@@ -285,6 +285,19 @@ export const launchFields: LaunchFieldMeta[] = [
     placeholder: 'Auto',
   },
   {
+    key: 'anisotropy',
+    label: 'Anisotropic Filtering',
+    description: 'Improves texture clarity on angled surfaces. No shader rebuild required.',
+    control: 'select',
+    choices: [
+      ['auto', 'Auto'],
+      ['2', '2×'],
+      ['4', '4×'],
+      ['8', '8×'],
+      ['16', '16×'],
+    ],
+  },
+  {
     key: 'streamBudget',
     label: 'Stream Budget',
     description: 'Memory for loading textures and objects.',
@@ -519,6 +532,7 @@ export const advancedEngineFields: string[] = [
   'gpuProfiling',
   'subrenderWorkers',
   'mipBias',
+  'anisotropy',
   'streamBudget',
   'cardBudget',
   'keptMipsMb',

@@ -148,8 +148,33 @@ pub(super) fn when(when: When) -> String {
     }
 }
 
-/// The file as it is written when there is none: every option at its
-/// default, which leaves the title's own values.
+/// Build dos Mano's default tuned preset for fresh `settings.ini` files.
+/// Existing `settings.ini` files are never overwritten.
+fn preset_default(key: &str) -> &'static str {
+    match key {
+        "upscaler" => "dlss",
+        "upscaler_mode" => "quality",
+        "frame_generator" => "dlss",
+        "frame_rate" => "60",
+        "reflex" => "on",
+        "motion_blur" => "off",
+        "vignette" => "off",
+        "aim_vignette" => "off",
+        "dark_edges" => "off",
+        "heat_haze" => "off",
+        "upscaler_sharpening" => "0.3",
+        "hdr" => "on",
+        "frame_generation" => "4x",
+        "frame_warp" => "on",
+        "global_illumination_quality" => "high",
+        "reflection_quality" => "ultra",
+        "imposter_quality" => "high",
+        _ => "default",
+    }
+}
+
+/// The file as it is written when there is none: seeded with Build dos Mano's
+/// default tuned preset (other options stay at `default`).
 pub(super) fn default_text() -> String {
     let mut out = String::from(
         "; The compatibility layer's settings for this title: the title's graphics settings, which the
@@ -180,7 +205,7 @@ pub(super) fn default_text() -> String {
                 tail.push_str(&format!(" {var} wins over it."));
             }
             out.push_str(&format!("; {tail}\n"));
-            out.push_str(&format!("{} = default\n", s.key));
+            out.push_str(&format!("{} = {}\n", s.key, preset_default(s.key)));
         }
     }
     out

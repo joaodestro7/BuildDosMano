@@ -102,6 +102,9 @@ float4 main(PSInput input) : SV_Target0
 
     float alpha;
     float3 dofParams = float3(0.0f, 0.0f, 0.0f);
+    uint4 cb_dc_mode = uint4(0u, 0u, 0u, 0u);
+    float2 artisticScale = float2(0.0f, 0.0f);
+    float4 cb_lens = float4(0.0f, 0.0f, 0.0f, 0.0f);
     bool haveDofParams = false;
     // Win 1B: Whenever cocBias < -0.5, since |physCoc| >= 0 > cocBias, min(cocBias, |physCoc|) == cocBias
     // unconditionally. Compute alpha directly and skip dofBuf, depthTex, and all physCoc math.
@@ -129,21 +132,28 @@ float4 main(PSInput input) : SV_Target0
             return float4(0.0f, 0.0f, 0.0f, 0.0f);
         }
 
-        Texture2D<float4> depthTex = ResourceDescriptorHeap[min(table_word(tabB, 160u), NULL_VIEW_SLOT)];
-        float rawDepth = depthTex.SampleLevel(s1, uv, 0.0f).x;
-
-        float2 depthProj = asfloat(cb1.Load2(min(cb1Base + 8u, RAW_MAX_OFFSET)));
-        float linDepth = depthProj.x * rcp(depthProj.y + (1.0f - rawDepth));
-
-        // Load cb_dc (0xdc) and dofMode (0xe8) in a single Load4 at +220.
-        uint4 cb_dc_mode = cb1.Load4(min(cb1Base + 220u, RAW_MAX_OFFSET));
+        // Load cb_dc (0xdc), dofMode (0xe8), and artisticScale (0x90) before sampling depthTex
+        // so uniform zero-CoC far-field pixels discard without a full-res depth fetch.
+        cb_dc_mode = cb1.Load4(min(cb1Base + 220u, RAW_MAX_OFFSET));
         uint dofMode = cb_dc_mode.w;
-        float2 artisticScale = asfloat(cb1.Load2(min(cb1Base + 144u, RAW_MAX_OFFSET))); // 0x90 (.xy)
+        artisticScale = asfloat(cb1.Load2(min(cb1Base + 144u, RAW_MAX_OFFSET))); // 0x90 (.xy)
 
         float coc = 0.0f;
         [branch]
         if (dofMode != 0u)
         {
+            [branch]
+            if (artisticScale.x == 0.0f && artisticScale.y == 0.0f)
+            {
+                discard;
+                return float4(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+
+            Texture2D<float4> depthTex = ResourceDescriptorHeap[min(table_word(tabB, 160u), NULL_VIEW_SLOT)];
+            float rawDepth = depthTex.SampleLevel(s1, uv, 0.0f).x;
+            float2 depthProj = asfloat(cb1.Load2(min(cb1Base + 8u, RAW_MAX_OFFSET)));
+            float linDepth = depthProj.x * rcp(depthProj.y + (1.0f - rawDepth));
+
             float4 ranges = asfloat(cb1.Load4(min(cb1Base + 80u, RAW_MAX_OFFSET))); // 0x50
             if (linDepth < ranges.y)
             {
@@ -160,7 +170,7 @@ float4 main(PSInput input) : SV_Target0
         else
         {
             // Load sensorScale (0xa8) and cb_b4 (0xb4) in a single Load4 at +168.
-            float4 cb_lens = asfloat(cb1.Load4(min(cb1Base + 168u, RAW_MAX_OFFSET)));
+            cb_lens = asfloat(cb1.Load4(min(cb1Base + 168u, RAW_MAX_OFFSET)));
             const float sensorScale = cb_lens.x;
             const float cb_b4       = cb_lens.w;
             const float cb_dc       = asfloat(cb_dc_mode.x);
@@ -169,6 +179,19 @@ float4 main(PSInput input) : SV_Target0
             const float aperScale = aperInv * sensorScale;
             const float lensScale = focalLen * invLensDiff;
             const float lensGain  = aperScale * lensScale;
+
+            const bool hasArtistic = !(artisticScale.x <= 0.0f && artisticScale.y <= 0.0f);
+            [branch]
+            if (lensGain == 0.0f && !hasArtistic)
+            {
+                discard;
+                return float4(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+
+            Texture2D<float4> depthTex = ResourceDescriptorHeap[min(table_word(tabB, 160u), NULL_VIEW_SLOT)];
+            float rawDepth = depthTex.SampleLevel(s1, uv, 0.0f).x;
+            float2 depthProj = asfloat(cb1.Load2(min(cb1Base + 8u, RAW_MAX_OFFSET)));
+            float linDepth = depthProj.x * rcp(depthProj.y + (1.0f - rawDepth));
 
             if (lensGain != 0.0f)
             {
@@ -179,7 +202,7 @@ float4 main(PSInput input) : SV_Target0
             }
 
             [branch]
-            if (!(artisticScale.x <= 0.0f && artisticScale.y <= 0.0f))
+            if (hasArtistic)
             {
                 float4 ranges = asfloat(cb1.Load4(min(cb1Base + 80u, RAW_MAX_OFFSET))); // 0x50
                 if (linDepth < ranges.y)
@@ -235,15 +258,20 @@ float4 main(PSInput input) : SV_Target0
         [branch]
         if (focalLen < focusDist)
         {
-            uint4 cb_dc_mode = cb1.Load4(min(cb1Base + 220u, RAW_MAX_OFFSET));
+            // Reuse cb_dc_mode / artisticScale / cb_lens already loaded on the far-field path.
+            if (!haveDofParams)
+                cb_dc_mode = cb1.Load4(min(cb1Base + 220u, RAW_MAX_OFFSET));
             float rawMax;
             if (cb_dc_mode.w != 0u)
             {
-                rawMax = asfloat(cb1.Load(min(cb1Base + 148u, RAW_MAX_OFFSET)));
+                rawMax = haveDofParams
+                    ? artisticScale.y
+                    : asfloat(cb1.Load(min(cb1Base + 148u, RAW_MAX_OFFSET)));
             }
             else
             {
-                float4 cb_lens = asfloat(cb1.Load4(min(cb1Base + 168u, RAW_MAX_OFFSET)));
+                if (!haveDofParams)
+                    cb_lens = asfloat(cb1.Load4(min(cb1Base + 168u, RAW_MAX_OFFSET)));
                 float infCocNorm = clamp(cb_lens.x * ((focalLen * aperInv) * rcp(focusDist - focalLen)), -1.0f, 1.0f);
                 rawMax = cb_lens.w * (0.5f * (asfloat(cb_dc_mode.x) * infCocNorm));
             }
