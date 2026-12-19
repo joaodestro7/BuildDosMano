@@ -1347,7 +1347,7 @@ mod tests {
         let mut config = Config::default();
         config.paths.shader_replace.clear();
         assert!(!RELEASE_SHADERS.is_empty());
-        assert!(!RELEASE_SHADERS.contains(&"64ea0f3428db6a24.pixel.dxil"));
+        assert!(!RELEASE_SHADERS.contains(&"43e24028d4a1faef.pixel.dxil"));
         assert!(SHIPPED_SHADERS.contains(&"6697dff15287e544.compute.dxil"));
         assert!(!RELEASE_SHADERS.contains(&"6697dff15287e544.compute.dxil"));
         for name in RELEASE_SHADERS {

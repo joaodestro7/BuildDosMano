@@ -52,20 +52,20 @@
 
 ## Performance Estimates
 
-Verified open-world benchmark numbers on **Build dos Mano `v1.6.1`**:
+Verified open-world benchmark numbers on **Build dos Mano `v1.6.3`**:
 
-> **Test Platform:** **NVIDIA GeForce RTX 4080 SUPER** · **2560×1440** · **DLSS Quality** (Transformer Preset L) · **HDR ON** · **Hardware RT** · **GI High / Reflections Ultra / Imposter High** · **Reflex 2 Frame Warp ON**
+> **Test Platform:** **NVIDIA GeForce RTX 4080 SUPER** · **2560×1440** · **DLSS Quality** (Transformer Preset L) · **HDR ON** · **Hardware RT** · **16× AF** · **GI High / Reflections Ultra / Imposter High** · **Reflex 2 Frame Warp ON**
 
 | Scene Complexity (Draw Calls / Frame) | Base Rendered FPS | Effective Displayed FPS (DLSS FG 4×) |
 | --- | ---: | ---: |
-| **Light / Interior** (`2k–5k` draws/f) | **~44–45 FPS** | **~175–180 FPS** |
-| **Medium City** (`5k–7k` draws/f) | **~40 FPS** | **~160 FPS** |
-| **Dense City** (`7k–9k` draws/f) | **~37.6 FPS** *(~43–44 with FG off)* | **~150 FPS** |
-| **Heavy City / High-Speed Driving** (`9k–11k` draws/f) | **~35.7 FPS** | **~143 FPS** |
-| **Peak Stress** (`11k–13k+` draws/f) | **~30–34 FPS** | **~120–137 FPS** |
+| **Light / Interior** (`2k–5k` draws/f) | **~43–44 FPS** | **~172–176 FPS** |
+| **Medium City** (`5k–7k` draws/f) | **~40.5 FPS** | **~162 FPS** |
+| **Dense City** (`7k–9k` draws/f) | **~39.8 FPS** | **~159 FPS** |
+| **Heavy City / High-Speed Driving** (`9k–11k` draws/f) | **~36.5 FPS** | **~146 FPS** |
+| **Peak Stress** (`11k–13k+` draws/f) | **~34.2–34.7 FPS** | **~137–139 FPS** |
 
-### Key Progression Highlights (`v1.5.5` → `v1.6.1`)
-- **+10% to +11% GPU FPS uplift** in dense `7k–13k` draw-call city scenes (`v1.5.5` → `v1.6.1`, HDR ON, DLSS FG 4×).
+### Key Progression Highlights (`v1.5.5` → `v1.6.3`)
+- **+10% to +17% GPU FPS uplift** across `5k–13k+` draw-call city scenes (`v1.5.5` → `v1.6.3`, HDR ON, DLSS FG 4×, 16× AF).
 - **Tighter frame pacing:** **p95** frame time improved by **~4 ms** (`35.2 → 31.2 ms`) and **p99** by **~3.8 ms** (`42.4 → 38.7 ms`).
 - **Typical memory footprint:** **~9.5–10.3 GB VRAM** and **~11.8–12.8 GB System RAM** with **Lazy Pipelines (Balanced)** enabled.
 

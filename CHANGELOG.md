@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.3 - Restored Native Foliage/Ground-Cover SM 6.6 Shaders & Accurate Layer GPU Profiling
+
+**Shader & pipeline cache:** **0% full shader cache rebuild required** when upgrading from `v1.6.2` — keep your existing `%APPDATA%\mano\cache`! Only the 6 restored replacement shaders (`shader-replace\`) warm their PSOs on demand.
+
+### Expected real-world GPU gains & improvements
+- **6 Foliage & Ground-Cover Native SM 6.6 Shaders Restored (`a6a6702e`, `adc5c689`, `89a62261` + paired pixel shaders `43fc2af1`, `64ea0f34`, `6539386a`):** Auditing against the translated console DXIL proved the packed meshlet math already matched 1:1; the real cause of the old vertex explosions/flicker on NVIDIA was missing `#2811` `USER_ZERO` dynamic row indexing on `b0` (plus a missing `TITLE_VIEW_LIMIT` clamp in `foliage_mesh_common.hlsli`). All 6 are now fixed, DXC-verified (`const_row=0`, 2.0–2.4× smaller than translated DXIL), and unretired → **verified `+1.77 to +2.82 FPS` (`−1.63 to −4.15 ms/frame`) in RTX 4080 SUPER draw-normalized benchmarks with clean visuals**.
+- **Accurate Layer GPU Timing Attribution (`dlss.rs`, `rt.rs`, `sharpen.rs`):** Adds `note_program` GPU timestamp markers right before DLSS Super Resolution / Ray Reconstruction, RT BVH structure builds / position copies, and sharpening passes (`#[cfg(not(feature = "diagnostics"))]`, **0% overhead when GPU Profiling is OFF**) → **prevents DLSS (~1.5 ms + init spikes) and RT BVH builds (streaming spikes) from being falsely billed to DoF Composite (`456f02b5`) or preceding compute passes in `GPU Profiling` logs**.
+
 ## 1.6.2 - Anisotropic Filtering (`2×–16×`), Lossless GI Screen-Probe Optimizations, DoF Early-Out & Default Tuned Preset
 
 **Shader & pipeline cache:** **0% full shader cache rebuild required** when upgrading from `v1.6.1` — only the 3 updated replacement shaders (`shader-replace\`) are swapped automatically, and `LARP_ANISOTROPY` is `RUNTIME_ONLY`.

@@ -794,7 +794,7 @@ mod tests {
                 "launcherdosmano.exe",
                 "renamed.exe",
                 "mano-launcher.exe",
-                "shader-replace/adc5c689b0552cc2.mesh.dxil",
+                "shader-replace/b7a81f5b96f4ca93.mesh.dxil",
                 "mods/sample.dll",
                 "cache/file",
                 "data/settings.ini",
