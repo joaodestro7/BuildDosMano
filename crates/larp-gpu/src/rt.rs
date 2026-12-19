@@ -4156,6 +4156,8 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
         passes = true;
     }
     crate::cardzones::own(l, "layer: ray-tracing structure builds");
+    #[cfg(not(feature = "diagnostics"))]
+    l.note_program(|| "rt [structure builds]".to_owned());
     // SAFETY: an open list; the structures, scratch and inputs live while the list holds
     // them; the geometry descriptions live through the calls.
     unsafe {
@@ -4692,6 +4694,8 @@ fn instance_array(job: &Job) -> Option<Arc<Range>> {
 fn write_copies(copies: &Copies, l: &HostList, jobs: &[Job], writes: &[(usize, Arc<Range>)]) {
     l.used_pipeline_static("[layer: position copies]");
     crate::cardzones::own(l, "layer: position copies for the builds");
+    #[cfg(not(feature = "diagnostics"))]
+    l.note_program(|| "rt [position copies]".to_owned());
     copies.triangles.bind(l);
     let align = |a: u64| (a & !15, (a & 15) as u32);
     let mut previous_views = None;

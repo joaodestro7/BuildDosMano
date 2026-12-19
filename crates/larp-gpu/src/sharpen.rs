@@ -537,6 +537,8 @@ pub(crate) fn record_from(
         Mode::Cas => "layer: AMD CAS sharpening of DLSS's picture",
     };
     crate::cardzones::own(list, zone_name);
+    #[cfg(not(feature = "diagnostics"))]
+    list.note_program(|| format!("sharpen [{}]", mode.label()));
     #[cfg(feature = "diagnostics")]
     list.note_op(|| format!("{} sharpening (ours): zero-copy sharpen from DLSS scratch into output", mode.label()));
     let l = &list.list;

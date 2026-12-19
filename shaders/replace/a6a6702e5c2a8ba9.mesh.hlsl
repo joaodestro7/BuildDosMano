@@ -396,12 +396,16 @@ void main(
     out vertices MeshVert verts[128],
     out indices  uint3    tris[128])
 {
-    uint tab0      = ud[2].x;
-    uint tab1      = ud[2].y;
-    uint tab2      = ud[2].z;
-    uint packedCmd = ud[3].y;
+    uint gid = groupId.x;
+    // Dynamic-row index (always 0 at runtime) to satisfy NVIDIA #2811 USER_ZERO.
+    const uint uz = (gid == 0xFFFFFFFFu) ? 1u : 0u;
+    const uint4 u2 = ud[2u + uz];
+    const uint4 u3 = ud[3u - uz];
+    uint tab0      = u2.x;
+    uint tab1      = u2.y;
+    uint tab2      = u2.z;
+    uint packedCmd = u3.y;
 
-    uint gid       = groupId.x;
     uint packShift = packedCmd >> 29;
 
     RawBuf meshletBuf = open_raw(tab1, 96u);
