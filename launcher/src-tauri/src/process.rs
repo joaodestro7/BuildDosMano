@@ -352,6 +352,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DS_TRIGGER_STRENGTH",
     "LARP_DS_LIGHTBAR",
     "LARP_MIP_BIAS",
+    "LARP_ANISOTROPY",
     "LARP_KEPT_MIPS_MB",
     "LARP_DSTORAGE_CACHE_GB",
 ];
@@ -624,6 +625,9 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     }
     if let Some(bias) = launch.mip_bias {
         child.env("LARP_MIP_BIAS", bias.to_string());
+    }
+    if matches!(launch.anisotropy.as_str(), "2" | "4" | "8" | "16") {
+        child.env("LARP_ANISOTROPY", &launch.anisotropy);
     }
     if let Some(mb) = launch.kept_mips_mb {
         child.env("LARP_KEPT_MIPS_MB", mb.to_string());
@@ -2223,6 +2227,7 @@ mod tests {
         launch.ds_trigger_strength = "weak".into();
         launch.ds_lightbar = "off".into();
         launch.mip_bias = Some(-0.5);
+        launch.anisotropy = "16".into();
         launch.kept_mips_mb = Some(1024);
         launch.dstorage_cache_gb = Some(4);
         launch.gpu_crash_diagnostics = true;
@@ -2237,6 +2242,7 @@ mod tests {
             "LARP_RESOLUTION",
             "LARP_NO_TEARING",
             "LARP_MIP_BIAS",
+            "LARP_ANISOTROPY",
             "LARP_KEPT_MIPS_MB",
             "LARP_DSTORAGE_CACHE_GB",
             "LARP_D3D12_DRED",

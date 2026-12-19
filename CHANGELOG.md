@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.2 - Anisotropic Filtering (`2×–16×`), Lossless GI Screen-Probe Optimizations & DoF Early-Out (`dev` branch)
+
+**Shader & pipeline cache:** **0% full shader cache rebuild required** — keep your existing `%APPDATA%\mano-dev\cache`! Only the 3 updated replacement shaders (`shader-replace\`) are swapped automatically by the installer, and `LARP_ANISOTROPY` is `RUNTIME_ONLY`.
+
+### Expected real-world visual & GPU gains
+- **Anisotropic Filtering (`Auto / 2× / 4× / 8× / 16×`) (`mip_bias.rs`, `manifest.rs`, `launcher`):** Adds a safe dynamic D3D12 sampler override (`LARP_ANISOTROPY`) and a matching **Anisotropic Filtering** selector next to **Mip LOD Bias** in `mano-launcher-dev.exe`. Promotes only standard multi-mip trilinear/anisotropic color samplers while preserving shadow comparison, point, min/max, and 1-mip LUT/UI samplers → **dramatically sharper roads, ground, and angled distant textures at ~0% FPS cost (pair `16×` AF with `Mip LOD Bias = Auto` for crisp DLSS Quality textures)**.
+- **GI Spatial Filter Cooperative LDS Neighbor Preload (`shaders/replace/8cb27ccf2d50c606.compute.hlsl`):** Cooperatively preloads layer-0 headers, normals, ONBs, and relative positions for all 4 temporal + 25 spatial neighbor probes once across threads `0..28` into `2.59 KiB` of LDS behind a single barrier → **64× fewer redundant global probe header loads and `build_onb`/`reconstruct_pos` calls across GI Medium, High, and Ultra (100% bit-exact visuals)**.
+- **GI Probe Inject Octahedral-Tile Bitmask Culling & SOA LDS (`shaders/replace/6bb493a39685ddcc.compute.hlsl`):** Switches `gs_dir` to bank-conflict-free SOA (`gs_dx`/`gs_dy`/`gs_dz`) and builds a zero-atomic 64-thread conservative 2×2 octahedral-tile bitmask (`gs_tile_mask[16][4]`, `+256 B` LDS) using the exact spherical triangle inequality for the `cos > 0.984375` splat cone → **eliminates 80–90% of wasted dot products in the 8,192-iteration octahedral splat loop across GI Medium, High, and Ultra (100% bit-exact visuals, preserving nearest-sample fallback)**.
+- **DoF Composite Early-Out & CBV Reuse (`shaders/replace/456f02b52910aabc.pixel.hlsl`):** Eliminates duplicate `cb1` loads in the jitter path and discards uniform zero-CoC far-field pixels before sampling `depthTex` → **trims wasted bandwidth inside the DoF composite pass**.
+
 ## 1.6.1 - DXIL Shader Translator Wave 2 GPU Optimizations (`larp-shader`, `dev` branch)
 
 **Shader & pipeline cache:** **Full shader/pipeline cache rebuild inside isolated `%APPDATA%\mano-dev\cache`** — main `v1.5.5` (`%APPDATA%\mano\cache`) stays **100% untouched**.

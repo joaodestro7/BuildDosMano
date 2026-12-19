@@ -75,6 +75,10 @@ mod ds_input {
     }
 }
 
+fn default_anisotropy() -> String {
+    "auto".into()
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LaunchOptions {
@@ -90,6 +94,8 @@ pub struct LaunchOptions {
     pub dlss_int8: String,
     pub rt: String,
     pub mip_bias: Option<f32>,
+    #[serde(default = "default_anisotropy")]
+    pub anisotropy: String,
     pub subrender_workers: u8,
     pub lazy_pipelines: bool,
     pub prepare_mode: String,
@@ -131,6 +137,7 @@ impl Default for LaunchOptions {
             dlss_int8: "off".into(),
             rt: "hardware".into(),
             mip_bias: None,
+            anisotropy: default_anisotropy(),
             subrender_workers: 8,
             lazy_pipelines: false,
             prepare_mode: "full".into(),
@@ -375,6 +382,13 @@ impl Config {
         ensure!(
             options.mip_bias.is_none_or(f32::is_finite),
             "Mip bias must be a finite number"
+        );
+        ensure!(
+            matches!(
+                options.anisotropy.as_str(),
+                "auto" | "2" | "4" | "8" | "16"
+            ),
+            "Choose a supported anisotropic filtering level"
         );
         ensure!(
             matches!(options.prepare_mode.as_str(), "full" | "balanced" | "fast"),
@@ -727,5 +741,20 @@ mod tests {
             None,
             "an unset directory never resolves against the working directory"
         );
+    }
+
+    #[test]
+    fn anisotropy_defaults_and_validates() {
+        let legacy: LaunchOptions = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.anisotropy, "auto");
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::initial(dir.path());
+        for level in ["auto", "2", "4", "8", "16"] {
+            config.launch.anisotropy = level.into();
+            config.validate().unwrap();
+        }
+        config.launch.anisotropy = "32".into();
+        assert!(config.validate().is_err());
     }
 }

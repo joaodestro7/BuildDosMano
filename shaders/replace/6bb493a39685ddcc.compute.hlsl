@@ -21,9 +21,11 @@
 //    and loading the half_views Buffer<uint4> only on the winning lane.
 // 3. Eliminates ~95% of LDS atomics via Wave32 intrinsics (WaveActiveSum/WaveActiveMax): 0 atomics for gs_stats[0..2,4],
 //    only 2 atomics for gs_stats[3] (vs ~220 atomics in translated DXIL).
-// 4. Optimizes the 8x8 octahedral splatting loop (up to 128 iterations x 64 threads = 8,192 iters/probe): tracks
-//    near_idx instead of unpacking gs_rad[i] every iteration, and skips gs_rad[i] loads + 4x f16tof32 + 4x fma
-//    whenever dp <= 0.984375f (~95% of iterations!).
+// 4. Optimizes the 8x8 octahedral splatting loop (up to 128 samples x 64 threads = 8,192 pairs/probe):
+//    stores sample dirs as SOA (gs_dx/dy/dz) to avoid 3-stride LDS bank conflicts, builds a zero-atomic
+//    coarse 2x2 octahedral-tile bitmask (16 tiles x 4 uint32 = 256 B LDS) using an exact conservative
+//    spherical-triangle-inequality cone bound, and scans only matching bits in strictly increasing order
+//    (exact fallback full scan if sum_w == 0).
 // 5. Coalesces t252/CBV loads with Load4/Load3, hoists handles/constants, removes 26 redundant WaveReadLaneFirst
 //    and turn-wrapping sincos sequences.
 
@@ -51,9 +53,12 @@ static const float3 kLumW = float3(
     asfloat(0x3d93a92au)  // 0.0721
 );
 
-groupshared uint   gs_stats[5];
-groupshared float3 gs_dir[128];
-groupshared uint2  gs_rad[128];
+groupshared uint  gs_stats[5];
+groupshared float gs_dx[128];
+groupshared float gs_dy[128];
+groupshared float gs_dz[128];
+groupshared uint2 gs_rad[128];
+groupshared uint  gs_tile_mask[16][4];
 
 float mul_legacy(float a, float b)
 {
@@ -145,6 +150,26 @@ float4 unpack_gs_rad(uint2 sr)
         f16tof32(sr.y & 0xFFFFu),
         f16tof32(sr.y >> 16u)
     );
+}
+
+// Local-space equal-area octahedral texel direction for the 8x8 probe atlas.
+float3 oct_texel_local_dir(uint tx, uint ty)
+{
+    float u0  = mad(0.25f, float(tx) + 0.5f, -1.0f);
+    float v0  = mad(0.25f, float(ty) + 0.5f, -1.0f);
+    float u   = (v0 + u0) * 0.5f;
+    float v   = (u0 - v0) * 0.5f;
+    float d   = (1.0f - abs(u)) - abs(v);
+    float r   = 1.0f - abs(d);
+    float phi = (r != 0.0f) ? (asfloat(0x3f490fdbu) * mad(abs(v) - abs(u), 1.0f / r, 1.0f)) : 0.0f;
+    float sp, cp;
+    sincos(phi, sp, cp);
+    float xy_s = sqrt(mad(-r, r, 2.0f)) * r;
+    float lx   = ((u < 0.0f) ? -abs(cp) : abs(cp)) * xy_s;
+    float ly   = ((v < 0.0f) ? -abs(sp) : abs(sp)) * xy_s;
+    float lza  = abs(mad(-r, r, 1.0f));
+    float lz   = (d < 0.0f) ? -lza : lza;
+    return float3(lx, ly, lz);
 }
 
 // Equal-area octahedral encode of -dir -> [0, 1]^2 (matches DXIL polynomial atan2 bit-for-bit).
@@ -411,7 +436,9 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
             float3 rad   = unpack_rgb9e5(rad_u);
 
             // Note: sample_idx < 64 in iter 0, so (sample_idx > 119) is always false here.
-            gs_dir[sample_idx] = ray_dir;
+            gs_dx[sample_idx] = rx;
+            gs_dy[sample_idx] = ry;
+            gs_dz[sample_idx] = rz;
             float3 rcl = min(65504.0f, rad);
             gs_rad[sample_idx] = uint2(
                 f32tof16(rcl.x) | (f32tof16(rcl.y) << 16u),
@@ -710,7 +737,9 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                 rad *= fade;
             }
 
-            gs_dir[sample_idx] = float3(rx, ry, rz);
+            gs_dx[sample_idx] = rx;
+            gs_dy[sample_idx] = ry;
+            gs_dz[sample_idx] = rz;
             float3 rcl = min(65504.0f, rad);
             gs_rad[sample_idx] = uint2(
                 f32tof16(rcl.x) | (f32tof16(rcl.y) << 16u),
@@ -737,46 +766,77 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
         const uint inject_count = is_sky_probe ? ((total_samples > 8u) ? (total_samples - 8u) : 0u) : total_samples;
         if (inject_count != 0u)
         {
-            float u0 = mad(0.25f, float(gtid.x) + 0.5f, -1.0f);
-            float v0 = mad(0.25f, float(gtid.y) + 0.5f, -1.0f);
-            float u  = (v0 + u0) * 0.5f;
-            float v  = (u0 - v0) * 0.5f;
-            float d  = (1.0f - abs(u)) - abs(v);
-            float r  = 1.0f - abs(d);
-            float phi = (r != 0.0f) ? (asfloat(0x3f490fdbu) * mad(abs(v) - abs(u), 1.0f / r, 1.0f)) : 0.0f;
-            float sp, cp;
-            sincos(phi, sp, cp);
-            float xy_s = sqrt(mad(-r, r, 2.0f)) * r;
-            float lx   = ((u < 0.0f) ? -abs(cp) : abs(cp)) * xy_s;
-            float ly   = ((v < 0.0f) ? -abs(sp) : abs(sp)) * xy_s;
-            float lza  = abs(mad(-r, r, 1.0f));
-            float lz   = (d < 0.0f) ? -lza : lza;
-
-            float wx = mad(N.x, lz, mad(b_xy, ly, t_x * lx));
-            float wy = mad(N.y, lz, mad(b_y, ly, t_y * lx));
-            float wz = mad(N.z, lz, mad(N.y, ly, nx_sgn * lx));
-
-            float  max_dp   = 0.0f;
-            uint   near_idx = 0xFFFFFFFFu;
-            float4 sum4     = 0.0f;
-            float  sum_w    = 0.0f;
-
-            // Fast inner loop: only unpack gs_rad[i] when dp > 0.984375f (~5% of samples!).
-            for (uint i = 0u; i < inject_count; ++i)
+            // Zero-atomic coarse 2x2 octahedral-tile bitmask build (16 tiles x 4 uint32 = 256 B LDS).
+            // Each thread tid (0..63) owns one unique (tile, word) pair covering 32 samples.
+            // inject_count is workgroup-uniform and guaranteed <= 128.
             {
-                float3 sd = gs_dir[i];
-                float  dp = saturate(mad(wz, sd.z, mad(wx, sd.x, wy * sd.y)));
-                if (dp > max_dp)
+                const uint tile = tid >> 2u;
+                const uint word = tid & 3u;
+                const uint base = word << 5u;
+                const uint end  = min(inject_count, base + 32u);
+                uint mask = 0u;
+                if (base < end)
                 {
-                    max_dp   = dp;
-                    near_idx = i;
+                    const uint bx = (tile & 3u) << 1u;
+                    const uint by = (tile >> 2u) << 1u;
+                    float3 d00 = oct_texel_local_dir(bx,      by);
+                    float3 d10 = oct_texel_local_dir(bx + 1u, by);
+                    float3 d01 = oct_texel_local_dir(bx,      by + 1u);
+                    float3 d11 = oct_texel_local_dir(bx + 1u, by + 1u);
+                    float3 c_loc = normalize(d00 + d10 + d01 + d11);
+                    float  min_cos = min(min(dot(d00, c_loc), dot(d10, c_loc)), min(dot(d01, c_loc), dot(d11, c_loc)));
+                    float  sin_a   = sqrt(max(0.0f, 1.0f - min_cos * min_cos));
+                    // Spherical triangle inequality for cone half-angle arccos(0.984375) = 10.1436 deg
+                    // (cos = 0.984375, sin = 0.1760846), with -0.002 safety margin for FP32 rounding.
+                    float  cos_bound = min_cos * 0.984375f - sin_a * 0.176085f - 0.002f;
+
+                    float3 ct = float3(
+                        mad(N.x, c_loc.z, mad(b_xy, c_loc.y, t_x * c_loc.x)),
+                        mad(N.y, c_loc.z, mad(b_y,  c_loc.y, t_y * c_loc.x)),
+                        mad(N.z, c_loc.z, mad(N.y,  c_loc.y, nx_sgn * c_loc.x))
+                    );
+
+                    for (uint s = base; s < end; ++s)
+                    {
+                        float cdp = mad(ct.z, gs_dz[s], mad(ct.x, gs_dx[s], ct.y * gs_dy[s]));
+                        if (cdp > cos_bound)
+                            mask |= (1u << (s - base));
+                    }
                 }
-                if (dp > 0.984375f)
+                gs_tile_mask[tile][word] = mask;
+            }
+
+            GroupMemoryBarrierWithGroupSync();
+
+            float3 ld = oct_texel_local_dir(gtid.x, gtid.y);
+            float wx = mad(N.x, ld.z, mad(b_xy, ld.y, t_x * ld.x));
+            float wy = mad(N.y, ld.z, mad(b_y,  ld.y, t_y * ld.x));
+            float wz = mad(N.z, ld.z, mad(N.y,  ld.y, nx_sgn * ld.x));
+
+            const uint my_tile = (gtid.y >> 1u) * 4u + (gtid.x >> 1u);
+            float4 sum4  = 0.0f;
+            float  sum_w = 0.0f;
+
+            // Sparse bit-scan over samples passing the conservative 2x2 tile cone bound.
+            // Bits are visited in strictly increasing sample order (0..inject_count-1) for bit-exact sums.
+            [unroll]
+            for (uint w = 0u; w < 4u; ++w)
+            {
+                uint m    = gs_tile_mask[my_tile][w];
+                uint base = w << 5u;
+                while (m != 0u)
                 {
-                    float4 s4 = unpack_gs_rad(gs_rad[i]);
-                    float  w  = saturate(64.0f * (dp - 0.984375f));
-                    sum4  = mad(s4, w, sum4);
-                    sum_w += w;
+                    uint bit = firstbitlow(m);
+                    m &= (m - 1u);
+                    uint  i  = base + bit;
+                    float dp = saturate(mad(wz, gs_dz[i], mad(wx, gs_dx[i], wy * gs_dy[i])));
+                    if (dp > 0.984375f)
+                    {
+                        float4 s4 = unpack_gs_rad(gs_rad[i]);
+                        float  wt = saturate(64.0f * (dp - 0.984375f));
+                        sum4  = mad(s4, wt, sum4);
+                        sum_w += wt;
+                    }
                 }
             }
 
@@ -786,11 +846,26 @@ void main(uint3 groupId : SV_GroupID, uint3 gtid : SV_GroupThreadID)
                 out_rad  = float3(mul_legacy(sum4.x, inv_w), mul_legacy(sum4.y, inv_w), mul_legacy(sum4.z, inv_w));
                 out_dist = mul_legacy(sum4.w, inv_w);
             }
-            else if (near_idx != 0xFFFFFFFFu)
+            else
             {
-                float4 near4 = unpack_gs_rad(gs_rad[near_idx]);
-                out_rad  = near4.xyz;
-                out_dist = near4.w;
+                // Exact fallback when no sample falls inside the 0.984375 cone: scan all samples for max dp > 0.
+                float max_dp   = 0.0f;
+                uint  near_idx = 0xFFFFFFFFu;
+                for (uint i = 0u; i < inject_count; ++i)
+                {
+                    float dp = saturate(mad(wz, gs_dz[i], mad(wx, gs_dx[i], wy * gs_dy[i])));
+                    if (dp > max_dp)
+                    {
+                        max_dp   = dp;
+                        near_idx = i;
+                    }
+                }
+                if (near_idx != 0xFFFFFFFFu)
+                {
+                    float4 near4 = unpack_gs_rad(gs_rad[near_idx]);
+                    out_rad  = near4.xyz;
+                    out_dist = near4.w;
+                }
             }
         }
 
